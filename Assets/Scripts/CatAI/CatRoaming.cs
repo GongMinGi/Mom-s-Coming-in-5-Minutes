@@ -22,7 +22,10 @@ namespace MomsComing.CatAI
             Perching,
             JumpingDown,
             ReturningToBed,
-            LyingDown
+            LyingDown,
+            Watching,
+            Angry,
+            Fleeing
         }
 
         #region 행동 상태와 바닥 이동
@@ -78,13 +81,47 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0f)] private float restIntervalSeconds = 30f;
         [SerializeField, Min(0f)] private float lyingBodyHeight = 0.24f;
         [SerializeField, Min(0.1f)] private float restPrivacyRadius = 1.4f;
-        [SerializeField] private CharacterController player;
 
         private float nextRestTime;
         private Vector3 standingPosition;
         private Quaternion standingRotation;
+        private Vector3 standingScale;
 
         #endregion
+
+        #region 경계와 분노 및 도주
+
+        [Header("분노와 도주 설정")]
+        [SerializeField] private CatAlert alert;
+        [SerializeField] private GameObject angerCue;
+        [SerializeField, Min(0.1f)] private float angerSeconds = 0.55f;
+        [SerializeField, Min(0.1f)] private float fleeSpeed = 6.8f;
+        [SerializeField, Min(0.1f)] private float fleeAcceleration = 18f;
+        [SerializeField, Min(1f)] private float fleeTurnSpeed = 600f;
+        [SerializeField, Min(0.1f)] private float safeDistance = 4.8f;
+
+        [SerializeField, Min(0.1f)] private float watchSpeed = 0.75f;
+        [SerializeField, Min(0f)] private float minimumFleeSeconds = 7f;
+        [SerializeField] private AudioClip hiss;
+        [SerializeField] private CatMessImpact messImpact;
+
+        private bool angerPending;
+        private bool escapeFromPerch;
+        private float nextEscapeCheck;
+        private bool watchingOnPerch;
+        private float watchSide;
+        private bool escaping;
+        private float escapeTime;
+        private int groundLegsBeforeClimb;
+        private CatClimbSpot climbTarget;
+        private CatClimbSpot lastClimbed;
+
+        #endregion
+
+        /// <summary>
+        /// 휴식 표정에 사용할 누운 상태의 경계 여부를 반환하는 프로퍼티
+        /// </summary>
+        public bool IsRestingOnGuard => state == State.LyingDown && alert != null && alert.IsWary == true;
 
         private void Start()
         {
@@ -99,6 +136,7 @@ namespace MomsComing.CatAI
             {
                 standingPosition = modelRoot.localPosition;
                 standingRotation = modelRoot.localRotation;
+                standingScale = modelRoot.localScale;
             }
 
             groundPath = new NavMeshPath();
@@ -108,7 +146,64 @@ namespace MomsComing.CatAI
 
         private void LateUpdate()
         {
+            // 플레이어의 Update 이동이 끝난 뒤 같은 프레임의 실제 속도를 읽음
+            if (alert != null && alert.HasPlayer == true)
+            {
+                alert.Observe(Time.deltaTime, state == State.LyingDown);
+                ReactToAlert();
+            }
+            Vector3 previous = transform.position;
+            bool wasEscaping = escaping;
+            if (escaping == true)
+            {
+                escapeTime += Time.deltaTime;
+            }
             AdvanceState(Time.deltaTime);
+            if ((escaping == true || wasEscaping == true) && messImpact != null)
+            {
+                messImpact.PushAlong(previous, transform.position);
+            }
+        }
+
+        /// <summary>
+        /// 경계도에 따라 평소 행동을 중단하고 플레이어를 주시하거나 분노하는 메서드
+        /// </summary>
+        private void ReactToAlert()
+        {
+            if (state == State.Angry || escaping == true)
+            {
+                return;
+            }
+
+            if (alert.IsAngry == true)
+            {
+                angerPending = true;
+            }
+            // 공중에서는 분노를 기억하고 발이 바닥이나 발판에 닿은 뒤 반응함
+            if (state == State.JumpingUp || state == State.JumpingDown)
+            {
+                return;
+            }
+            if (angerPending == true)
+            {
+                angerPending = false;
+                escapeFromPerch = state == State.Perching || (state == State.Watching && watchingOnPerch == true);
+                EnterState(State.Angry);
+            }
+            else if (alert.IsWary == true && state != State.Watching && state != State.LyingDown)
+            {
+                BeginWatching(state == State.Perching);
+            }
+        }
+
+        /// <summary>
+        /// 현재 위치에 맞춰 플레이어를 살피며 옆걸음치는 경계를 시작하는 메서드
+        /// </summary>
+        private void BeginWatching(bool onPerch)
+        {
+            watchingOnPerch = onPerch;
+            watchSide = Random.value < 0.5f ? -1f : 1f;
+            EnterState(State.Watching);
         }
 
         /// <summary>
@@ -161,11 +256,25 @@ namespace MomsComing.CatAI
                     if (Jump(deltaTime) == true)
                     {
                         EnterState(State.Perching);
+                        nextEscapeCheck = 0f;
                     }
                     break;
 
                 case State.Perching:
-                    if (stateTime >= perchRestSeconds)
+                    if (escaping == true)
+                    {
+                        // 막힌 착지 지점은 짧게 비켜서며 다른 각도로 다시 확인함
+                        if (stateTime >= nextEscapeCheck)
+                        {
+                            nextEscapeCheck = stateTime + 0.15f;
+                            TryEscapeJump();
+                        }
+                        if (state == State.Perching)
+                        {
+                            StepOnPerch(deltaTime);
+                        }
+                    }
+                    else if (stateTime >= perchRestSeconds)
                     {
                         BeginMove(State.JumpingDown, approachPosition);
                     }
@@ -174,6 +283,14 @@ namespace MomsComing.CatAI
                 case State.JumpingDown:
                     if (Jump(deltaTime) == true)
                     {
+                        if (escaping == true)
+                        {
+                            EnterState(State.Fleeing);
+                            corners = System.Array.Empty<Vector3>();
+                            cornerIndex = 0;
+                            nextEscapeCheck = 0f;
+                            break;
+                        }
                         // 휴식 자리가 없는 기존 씬에서는 착지 직후 배회를 재개함
                         if (bedSpot != null && modelRoot != null && Time.time >= nextRestTime)
                         {
@@ -194,10 +311,44 @@ namespace MomsComing.CatAI
                     break;
 
                 case State.LyingDown:
-                    if (stateTime >= lyingRestSeconds)
+                    // 경계 중에는 누운 자세를 유지하고 분노 한계에 닿으면 경계 처리에서 일어남
+                    if (stateTime >= lyingRestSeconds && (alert == null || alert.HasPlayer == false || alert.IsCalm == true))
                     {
                         BeginNextWalk();
                     }
+                    break;
+
+                case State.Watching:
+                    if (alert.HasPlayer == false || alert.IsCalm == true)
+                    {
+                        if (watchingOnPerch == true)
+                        {
+                            EnterState(State.Perching);
+                        }
+                        else
+                        {
+                            BeginNextWalk();
+                        }
+                    }
+                    else
+                    {
+                        StepWhileWatching(deltaTime);
+                    }
+                    break;
+
+                case State.Angry:
+                    if (alert.HasPlayer == true)
+                    {
+                        TurnTowards(alert.PlayerPosition - transform.position, deltaTime);
+                    }
+                    if (stateTime >= angerSeconds)
+                    {
+                        StartEscape();
+                    }
+                    break;
+
+                case State.Fleeing:
+                    Flee(deltaTime);
                     break;
             }
         }
@@ -207,8 +358,8 @@ namespace MomsComing.CatAI
         /// </summary>
         private void TryBeginRest()
         {
-            bool playerIsWaiting = player != null && player.enabled == true && player.gameObject.activeInHierarchy == true
-                && (player.transform.position - transform.position).sqrMagnitude <= restPrivacyRadius * restPrivacyRadius;
+            bool playerIsWaiting = alert != null && alert.HasPlayer == true
+                && (alert.PlayerPosition - transform.position).sqrMagnitude <= restPrivacyRadius * restPrivacyRadius;
             if (Time.time < nextRestTime || playerIsWaiting == true)
             {
                 BeginNextWalk();
@@ -222,6 +373,19 @@ namespace MomsComing.CatAI
         /// </summary>
         private void EnterState(State nextState)
         {
+            if (angerCue != null && (state == State.Angry || nextState == State.Angry))
+            {
+                angerCue.SetActive(nextState == State.Angry);
+            }
+            if (state == State.Angry && modelRoot != null)
+            {
+                modelRoot.localScale = standingScale;
+                modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
+            }
+            if (nextState == State.Angry && hiss != null)
+            {
+                AudioSource.PlayClipAtPoint(hiss, transform.position, 0.75f);
+            }
             if (state == State.LyingDown)
             {
                 nextRestTime = Time.time + restIntervalSeconds;
@@ -233,6 +397,12 @@ namespace MomsComing.CatAI
 
             state = nextState;
             stateTime = 0f;
+            if (state == State.Angry && modelRoot != null)
+            {
+                // 몸을 세우고 등을 높여 하악질하는 순간의 실루엣을 강조함
+                modelRoot.localScale = Vector3.Scale(standingScale, new Vector3(1.12f, 1.28f, 0.86f));
+                modelRoot.localRotation = standingRotation * Quaternion.Euler(-10f, 0f, 0f);
+            }
             if (state == State.LyingDown && modelRoot != null)
             {
                 // 이동 기준점은 휴식 자리에 두고 모델만 옆으로 눕힘
@@ -300,6 +470,58 @@ namespace MomsComing.CatAI
         }
 
         /// <summary>
+        /// 플레이어를 바라보며 바닥에서 뒷걸음치거나 가구 위를 조금씩 옮겨 다니는 메서드
+        /// </summary>
+        private void StepWhileWatching(float deltaTime)
+        {
+            Vector3 away = Vector3.ProjectOnPlane(transform.position - alert.PlayerPosition, Vector3.up).normalized;
+            if (watchingOnPerch == true)
+            {
+                TurnTowards(-away, deltaTime);
+                StepOnPerch(deltaTime);
+                return;
+            }
+            if (away == Vector3.zero)
+            {
+                away = -transform.forward;
+            }
+
+            NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit start, 0.15f, filter) == false)
+            {
+                return;
+            }
+            // 한두 발 옆으로 옮기고 속도를 낮춰 플레이어 쪽을 살피는 리듬을 만듦
+            float stride = Mathf.SmoothStep(0f, 1f, Mathf.PingPong(stateTime * 1.8f, 1f));
+            for (int index = 0; index < 6; index++)
+            {
+                Vector3 direction = Quaternion.Euler(0f, watchSide * (78f + 60f * index), 0f) * away;
+                Vector3 target = start.position + direction * 0.35f;
+                if (NavMesh.Raycast(start.position, target, out NavMeshHit hit, filter) == false)
+                {
+                    Vector3 facing = Vector3.Lerp(-away, direction, 0.25f + 0.60f * stride);
+                    TurnTowards(facing, deltaTime);
+                    float stepSpeed = watchSpeed * (0.12f + 0.88f * stride);
+                    Vector3 next = start.position + direction * Mathf.Min(stepSpeed * deltaTime, 0.35f);
+                    next.y = transform.position.y;
+                    transform.position = next;
+                    return;
+                }
+            }
+            TurnTowards(-away, deltaTime);
+        }
+
+        /// <summary>
+        /// 발판 중심 가까이에서 옆으로 짧게 발을 옮기는 메서드
+        /// </summary>
+        private void StepOnPerch(float deltaTime)
+        {
+            Vector3 across = Vector3.Cross(Vector3.up, perchPosition - approachPosition).normalized;
+            Vector3 target = perchPosition + across * (Mathf.Sin(stateTime * 3f) * 0.15f);
+            transform.position = Vector3.MoveTowards(transform.position, target, watchSpeed * deltaTime);
+        }
+
+        /// <summary>
         /// 직전에 방문한 바닥 지점을 제외하고 새 목적지를 선택하는 메서드
         /// </summary>
         private void BeginNextWalk()
@@ -361,6 +583,286 @@ namespace MomsComing.CatAI
         }
 
         /// <summary>
+        /// 가구 아래의 플레이어와 장애물을 피할 수 있는 방향으로 뛰어내리는 메서드
+        /// </summary>
+        private void TryEscapeJump()
+        {
+            NavMeshQueryFilter filter = new NavMeshQueryFilter
+            {
+                agentTypeID = CatRoomNavigation.AgentTypeId,
+                areaMask = NavMesh.AllAreas
+            };
+            Vector3 offset = approachPosition - perchPosition;
+            offset.y = 0f;
+            PhysicsScene physicsScene = gameObject.scene.GetPhysicsScene();
+            float bestDistance = -1f;
+            Vector3 landing = approachPosition;
+            for (int index = 0; index < 8; index++)
+            {
+                Vector3 candidate = perchPosition + Quaternion.Euler(0f, index * 45f, 0f) * offset;
+                candidate.y = approachPosition.y;
+                if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 0.15f, filter) == false)
+                {
+                    continue;
+                }
+                candidate = hit.position;
+                float distance = 0f;
+                if (alert.HasPlayer == true)
+                {
+                    distance = Mathf.Min(Vector3.Distance(candidate, alert.PlayerPosition), safeDistance) + Random.value;
+                }
+                if (distance > bestDistance && IsJumpClear(physicsScene, transform.position, candidate) == true)
+                {
+                    bestDistance = distance;
+                    landing = candidate;
+                }
+            }
+            if (bestDistance >= 0f)
+            {
+                BeginMove(State.JumpingDown, landing);
+            }
+        }
+
+        /// <summary>
+        /// 실제 도약 곡선을 따라 고양이 몸통이 닿을 장애물이 있는지 확인하는 메서드
+        /// </summary>
+        private bool IsJumpClear(PhysicsScene physicsScene, Vector3 origin, Vector3 landing)
+        {
+            Vector3 bodyOffset = Vector3.up * 0.3f;
+            int solidLayers = Physics.DefaultRaycastLayers;
+            if (messImpact != null)
+            {
+                solidLayers &= ~messImpact.PropLayers.value;
+            }
+            Vector3 previous = origin + bodyOffset;
+            for (int step = 1; step <= 8; step++)
+            {
+                Vector3 next = JumpPosition(origin, landing, step / 8f) + bodyOffset;
+                Vector3 segment = next - previous;
+                if (physicsScene.SphereCast(previous, 0.23f, segment.normalized, out RaycastHit hit,
+                    segment.magnitude, solidLayers, QueryTriggerInteraction.Ignore) == true)
+                {
+                    return false;
+                }
+                previous = next;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 배회 경로를 버리고 플레이어를 피할 경로를 처음 선택하는 메서드
+        /// </summary>
+        private void StartEscape()
+        {
+            escaping = true;
+            escapeTime = 0f;
+            climbTarget = null;
+            lastClimbed = null;
+            groundLegsBeforeClimb = 0;
+            if (escapeFromPerch == true)
+            {
+                EnterState(State.Perching);
+            }
+            else
+            {
+                EnterState(State.Fleeing);
+            }
+            escapeFromPerch = false;
+            floorsVisited = 0;
+            currentSpeed = 0f;
+            nextEscapeCheck = 0f;
+            corners = System.Array.Empty<Vector3>();
+            cornerIndex = 0;
+        }
+
+        /// <summary>
+        /// 추격자의 위치가 바뀌면 경로를 다시 고르고 진정할 때까지 도주하는 메서드
+        /// </summary>
+        private void Flee(float deltaTime)
+        {
+            if (alert.HasPlayer == false || (escapeTime >= minimumFleeSeconds && alert.IsCalm == true))
+            {
+                escaping = false;
+                climbTarget = null;
+                BeginNextWalk();
+                return;
+            }
+
+            Vector3 threat = alert.PlayerPosition;
+            threat.y = transform.position.y;
+            bool arrived = cornerIndex >= corners.Length;
+            if (arrived == true && climbTarget != null)
+            {
+                CatClimbSpot reached = climbTarget;
+                climbTarget = null;
+                if (reached.IsAvailable() == true
+                    && IsJumpClear(gameObject.scene.GetPhysicsScene(), transform.position, reached.PerchPosition) == true)
+                {
+                    approachPosition = reached.ApproachPosition;
+                    perchPosition = reached.PerchPosition;
+                    lastClimbed = reached;
+                    groundLegsBeforeClimb = Random.Range(2, 4);
+                    BeginMove(State.JumpingUp, perchPosition);
+                    return;
+                }
+            }
+
+            // 옆에서 따라오는 동안에는 선택한 경로를 유지하고 실제 진행 방향이 막힐 때만 다시 선택함
+            bool blocked = false;
+            if (arrived == false && stateTime >= nextEscapeCheck)
+            {
+                Vector3 ahead = Vector3.MoveTowards(transform.position, corners[cornerIndex], 1.1f);
+                blocked = ClearsPosition(transform.position, ahead, threat, 0.7f) == false;
+            }
+            if (arrived == true || blocked == true)
+            {
+                if (arrived == true && groundLegsBeforeClimb > 0)
+                {
+                    groundLegsBeforeClimb--;
+                }
+                nextEscapeCheck = stateTime + 0.25f;
+                ChooseEscapePath(threat);
+            }
+            Walk(deltaTime);
+        }
+
+        /// <summary>
+        /// 배회 지점과 주변 바닥을 비교해 플레이어와 거리를 벌리는 경로를 선택하는 메서드
+        /// </summary>
+        private void ChooseEscapePath(Vector3 threat)
+        {
+            float bestScore = float.NegativeInfinity;
+            climbTarget = null;
+            Vector3[] bestRoute = System.Array.Empty<Vector3>();
+            // 가구를 이용할 차례에는 도약 지점을 먼저 고르고 착지 뒤 다시 바닥을 질주함
+            if (groundLegsBeforeClimb == 0)
+            {
+                CollectFurniture();
+                foreach (CatClimbSpot spot in furnitureCandidates)
+                {
+                    if (spot == lastClimbed && furnitureCandidates.Count > 1)
+                    {
+                        continue;
+                    }
+                    if (ConsiderEscapeTarget(spot.ApproachPosition, threat, ref bestScore, ref bestRoute) == true)
+                    {
+                        climbTarget = spot;
+                    }
+                }
+            }
+            if (climbTarget != null)
+            {
+                corners = bestRoute;
+                cornerIndex = 1;
+                return;
+            }
+            foreach (Transform point in floorPoints)
+            {
+                ConsiderEscapeTarget(point.position, threat, ref bestScore, ref bestRoute);
+            }
+
+            // 배회 지점이 전부 플레이어 쪽에 있어도 옆이나 뒤쪽의 빈 바닥으로 피할 수 있게 함
+            for (int index = 0; index < 8; index++)
+            {
+                Vector3 offset = Quaternion.Euler(0f, index * 45f, 0f) * Vector3.forward * 2.4f;
+                ConsiderEscapeTarget(transform.position + offset, threat, ref bestScore, ref bestRoute);
+            }
+            // 구석에서는 짧은 옆걸음 경로까지 살펴 다음 질주를 이어감
+            if (bestRoute.Length == 0)
+            {
+                NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+                // 벽과 플레이어 사이에 몰리면 바로 앞의 열린 바닥 중 플레이어와 가장 덜 가까워지는 쪽으로 빠져나감
+                for (int index = 0; index < 8; index++)
+                {
+                    Vector3 offset = Quaternion.Euler(0f, index * 45f, 0f) * Vector3.forward * 0.75f;
+                    Vector3 target = transform.position + offset;
+                    if (NavMesh.Raycast(transform.position, target, out NavMeshHit boundary, filter) == true)
+                    {
+                        target = Vector3.MoveTowards(boundary.position, transform.position, 0.04f);
+                    }
+                    if (TryGroundPath(target, out Vector3[] route) == false || route.Length < 2)
+                    {
+                        continue;
+                    }
+                    Vector3 end = route[route.Length - 1];
+                    Vector3 step = end - transform.position;
+                    float progress = Vector3.Dot(threat - transform.position, step) / Mathf.Max(0.0001f, step.sqrMagnitude);
+                    Vector3 closest = transform.position + step * Mathf.Clamp01(progress);
+                    float clearance = Vector3.Distance(closest, threat);
+                    if (step.sqrMagnitude < 0.01f || ClearsPosition(transform.position, end, threat, 0.5f) == false)
+                    {
+                        continue;
+                    }
+                    float score = clearance + Vector3.Distance(end, threat);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestRoute = route;
+                    }
+                }
+            }
+            corners = bestRoute;
+            cornerIndex = 1;
+            if (bestRoute.Length == 0)
+            {
+                currentSpeed = 0f;
+            }
+        }
+
+        /// <summary>
+        /// 플레이어를 가로지르는 구간을 제외하고 더 안전한 도주 후보를 보관하는 메서드
+        /// </summary>
+        private bool ConsiderEscapeTarget(Vector3 target, Vector3 threat, ref float bestScore, ref Vector3[] bestRoute)
+        {
+            if (TryGroundPath(target, out Vector3[] route) == false || route.Length < 2)
+            {
+                return false;
+            }
+
+            float length = 0f;
+            Vector3 previous = transform.position;
+            for (int index = 1; index < route.Length; index++)
+            {
+                Vector3 next = route[index];
+                next.y = threat.y;
+                Vector3 segment = next - previous;
+                if (ClearsPosition(previous, next, threat, 0.8f) == false)
+                {
+                    return false;
+                }
+                length += segment.magnitude;
+                previous = next;
+            }
+
+            if (length < 0.2f)
+            {
+                return false;
+            }
+            // 안전한 경로 사이에서는 거리와 무작위 점수를 섞어 질주 방향이 다양해지게 함
+            float score = Mathf.Min(Vector3.Distance(previous, threat), safeDistance)
+                + Mathf.Min(length, 3f) * 0.35f + Random.Range(0f, 2.5f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestRoute = route;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 이미 가까운 경우에도 플레이어 곁에서 바깥으로 빠져나갈 수 있는지 검사하는 메서드
+        /// </summary>
+        private static bool ClearsPosition(Vector3 from, Vector3 to, Vector3 player, float radius)
+        {
+            Vector3 segment = Vector3.ProjectOnPlane(to - from, Vector3.up);
+            Vector3 offset = Vector3.ProjectOnPlane(player - from, Vector3.up);
+            float fraction = Mathf.Clamp01(Vector3.Dot(offset, segment) / Mathf.Max(segment.sqrMagnitude, 0.0001f));
+            float clearance = (offset - segment * fraction).magnitude;
+            return clearance + 0.025f >= Mathf.Min(radius, offset.magnitude);
+        }
+
+        /// <summary>
         /// 경로의 회전 각도와 남은 거리에 맞춰 가감속하고 도착 여부를 반환하는 메서드
         /// </summary>
         private bool Walk(float deltaTime)
@@ -377,9 +879,19 @@ namespace MomsComing.CatAI
             float speedLimit = walkSpeed;
             float speedIncrease = acceleration;
             float braking = deceleration;
+            if (state == State.Fleeing)
+            {
+                speedLimit = fleeSpeed;
+                speedIncrease = fleeAcceleration;
+                braking = fleeAcceleration;
+            }
 
             // 급한 모퉁이와 최종 지점에 가까워질수록 남은 제동 거리에 맞춰 속도를 줄임
             float cornerSpeed = 0f;
+            if (escaping == true)
+            {
+                cornerSpeed = speedLimit * 0.8f;
+            }
             if (cornerIndex + 1 < corners.Length)
             {
                 Vector3 exitDirection = (corners[cornerIndex + 1] - corner).normalized;
@@ -391,6 +903,10 @@ namespace MomsComing.CatAI
             if (direction == Vector3.zero)
             {
                 alignment = 1f;
+            }
+            if (escaping == true)
+            {
+                alignment = Mathf.Max(0.35f, alignment);
             }
             float targetSpeed = Mathf.Min(speedLimit * alignment, brakingSpeed);
             float rate = speedIncrease;
@@ -420,6 +936,10 @@ namespace MomsComing.CatAI
 
             Quaternion target = Quaternion.LookRotation(direction);
             float rotationSpeed = turnSpeed;
+            if (escaping == true || state == State.Angry)
+            {
+                rotationSpeed = fleeTurnSpeed;
+            }
             transform.rotation = Quaternion.RotateTowards(transform.rotation, target, rotationSpeed * deltaTime);
             return Quaternion.Angle(transform.rotation, target) < 0.1f;
         }
@@ -430,12 +950,16 @@ namespace MomsComing.CatAI
         private bool Jump(float deltaTime)
         {
             // 반대쪽을 보고 있다면 발을 떼기 전에 먼저 도약 방향으로 몸을 돌림
-            if (TurnTowards(destination - jumpOrigin, deltaTime) == false)
+            if (TurnTowards(destination - jumpOrigin, deltaTime) == false && escaping == false)
             {
                 stateTime = 0f;
                 return false;
             }
             float duration = jumpSeconds;
+            if (escaping == true)
+            {
+                duration *= 0.72f;
+            }
             float progress = Mathf.Clamp01(stateTime / duration);
             transform.position = JumpPosition(jumpOrigin, destination, progress);
             return progress >= 1f;
