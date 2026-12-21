@@ -5,7 +5,9 @@ using UnityEngine.Rendering;
 
 namespace MomsComing.PlanterPrototype
 {
-    /// <summary>Paints the real ceramic surface and measures covered fracture length.</summary>
+    /// <summary>
+    /// 붓이 닿은 도자기 표면을 찾아 물감색을 적용하거나 본드 접착 길이를 계산하는 클래스
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlanterGluePaint : MonoBehaviour
     {
@@ -143,50 +145,47 @@ namespace MomsComing.PlanterPrototype
             public bool exterior;
         }
 
-        /// <summary>No physical colliders are added: exact triangle picking cannot disturb frozen pieces.</summary>
+        /// <summary>
+        /// 조립된 도자기 조각에서 본드를 칠할 겉면과 접합선을 찾는 메서드
+        /// </summary>
         public void Begin(PlanterRepairAssembly assembly, Camera camera)
         {
             Clear();
-            if (!assembly || !camera) return;
-            assemblyRoot = assembly.AssemblyRoot;
-            viewCamera = camera;
-            Shader shader = Resources.Load<Shader>("PlanterRepairLine");
-            if (!shader) shader = Shader.Find("MomsComing/PlanterRepairLine");
-            if (!shader)
+            if (assembly == null || camera == null)
             {
-                Debug.LogError("Glue painting requires the PlanterRepairLine shader.", this);
                 return;
             }
-            glueMaterial = new Material(shader) { name = "White ceramic glue (runtime)", renderQueue = 3050 };
-            glueMaterial.SetColor("_Color", new Color(1f, .995f, .97f, 1f));
-            glueMaterial.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
-
-            var shared = new Dictionary<EdgeKey, SharedBoundary>();
-            foreach (PlanterRepairPiece piece in assembly.Pieces)
+            if (InitializeBrush(assembly.AssemblyRoot, camera, new Color(1f, .995f, .97f, 1f)) == false)
             {
-                if (!piece || !piece.IsSnapped) continue;
-                Mesh mesh = piece.GetComponent<MeshFilter>()?.sharedMesh;
-                if (!mesh || !mesh.isReadable) continue;
-                var surface = new Surface { transform = piece.transform, vertices = mesh.vertices };
-                var mask = mesh.uv;
-                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
-                {
-                    int[] triangles = mesh.GetTriangles(submesh);
-                    for (int i = 0; i + 2 < triangles.Length; i += 3)
-                        surface.triangles.Add(new Triangle(triangles[i], triangles[i + 1], triangles[i + 2],
-                            PlanterRepairOutline.Exterior(mask, triangles[i], submesh), surface.vertices));
-                }
-                surfaces.Add(surface);
-                AddBoundaries(surface, shared);
+                return;
             }
 
-            // Only a boundary shared by different shards is a fracture. This excludes the
-            // physical lip and bottom perimeter, which the assembly outline also draws.
+            Dictionary<EdgeKey, SharedBoundary> shared = new Dictionary<EdgeKey, SharedBoundary>();
+            foreach (PlanterRepairPiece piece in assembly.Pieces)
+            {
+                if (piece == null || piece.IsSnapped == false)
+                {
+                    continue;
+                }
+                Surface surface = AddSurface(piece.transform);
+                if (surface != null)
+                {
+                    AddBoundaries(surface, shared);
+                }
+            }
+
+            // 두 조각이 공유하는 모서리만 접합선으로 세어 화분 입구와 바닥 테두리를 제외함
             foreach (SharedBoundary edge in shared.Values)
             {
-                if (edge.owners < 2) continue;
+                if (edge.owners < 2)
+                {
+                    continue;
+                }
                 float length = Vector3.Distance(assemblyRoot.TransformPoint(edge.a), assemblyRoot.TransformPoint(edge.b));
-                if (length <= .00001f) continue;
+                if (length <= .00001f)
+                {
+                    continue;
+                }
                 int count = Mathf.Max(1, Mathf.CeilToInt(length / SampleSpacing));
                 for (int i = 0; i < count; i++)
                 {
@@ -200,7 +199,70 @@ namespace MomsComing.PlanterPrototype
                 totalLength += length;
             }
             if (samples.Count == 0)
+            {
                 Debug.LogWarning("No shared exterior fracture edges were found for glue coverage.", this);
+            }
+        }
+
+        /// <summary>
+        /// 온전한 화분의 도자기 겉면을 물감 붓질 대상으로 등록하는 메서드
+        /// </summary>
+        public bool BeginColor(BreakablePlanter planter, Camera camera, Action<Transform, int, int, int, List<Vector3>> applyPigment)
+        {
+            Clear();
+            assemblyRoot = planter.transform;
+            viewCamera = camera;
+            colorWriter = applyPigment;
+            foreach (Rigidbody shard in planter.ceramicShards)
+            {
+                AddSurface(shard.transform);
+            }
+            return surfaces.Count > 0;
+        }
+
+        private Action<Transform, int, int, int, List<Vector3>> colorWriter;
+
+        /// <summary>
+        /// 본드 표시에 쓰는 투영 재질과 카메라를 준비하는 메서드
+        /// </summary>
+        private bool InitializeBrush(Transform root, Camera camera, Color color)
+        {
+            Shader shader = Resources.Load<Shader>("PlanterRepairLine");
+            if (shader == null)
+            {
+                Debug.LogError("도색 셰이더를 불러올 수 없음", this);
+                return false;
+            }
+            assemblyRoot = root;
+            viewCamera = camera;
+            glueMaterial = new Material(shader) { name = "Ceramic brush marks", renderQueue = 3050 };
+            glueMaterial.SetColor("_Color", color);
+            glueMaterial.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+            return true;
+        }
+
+        /// <summary>
+        /// 실제 메시의 삼각형을 읽고 바깥 도자기 면과 절단면을 구분하는 메서드
+        /// </summary>
+        private Surface AddSurface(Transform part)
+        {
+            Mesh mesh = part.GetComponent<MeshFilter>()?.sharedMesh;
+            if (mesh == null || mesh.isReadable == false)
+            {
+                return null;
+            }
+            Surface surface = new Surface { transform = part, vertices = mesh.vertices };
+            var mask = mesh.uv;
+            for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+            {
+                int[] indices = mesh.GetTriangles(submesh);
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    surface.triangles.Add(new Triangle(indices[i], indices[i + 1], indices[i + 2], PlanterRepairOutline.Exterior(mask, indices[i], submesh), surface.vertices));
+                }
+            }
+            surfaces.Add(surface);
+            return surface;
         }
 
         private void AddBoundaries(Surface surface, Dictionary<EdgeKey, SharedBoundary> shared)
@@ -244,19 +306,24 @@ namespace MomsComing.PlanterPrototype
             edge.count++;
         }
 
-        /// <summary>Interpolates in screen space, then casts each stamp onto visible ceramic.</summary>
+        /// <summary>
+        /// 마우스가 빠르게 움직여도 획이 이어지도록 이전 위치와 현재 위치 사이를 나누어 칠하는 메서드
+        /// </summary>
         public void Paint(Vector2 screenPointer, float radius)
         {
-            if (!viewCamera || !assemblyRoot || !glueMaterial || radius <= 0f) return;
+            if (viewCamera == null || assemblyRoot == null || (glueMaterial == null && colorWriter == null) || radius <= 0f)
+            {
+                return;
+            }
             float pixelSpacing = 2f;
-            if (TryRaycast(viewCamera.ScreenPointToRay(screenPointer), out SurfaceHit endHit))
+            if (TryRaycast(viewCamera.ScreenPointToRay(screenPointer), out SurfaceHit endHit) == true)
             {
                 Vector3 edge = viewCamera.WorldToScreenPoint(endHit.point + viewCamera.transform.right * radius);
                 pixelSpacing = Mathf.Clamp(Vector2.Distance(screenPointer, new Vector2(edge.x, edge.y)) * .4f, 1f, 24f);
             }
-            int steps = hasPreviousPointer ? Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(previousPointer, screenPointer) / pixelSpacing), 1, 512) : 1;
-            Vector2 start = hasPreviousPointer ? previousPointer : screenPointer;
-            float startRadius = hasPreviousPointer ? previousRadius : radius;
+            int steps = hasPreviousPointer == true ? Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(previousPointer, screenPointer) / pixelSpacing), 1, 512) : 1;
+            Vector2 start = hasPreviousPointer == true ? previousPointer : screenPointer;
+            float startRadius = hasPreviousPointer == true ? previousRadius : radius;
             for (int i = 1; i <= steps; i++)
             {
                 float t = i / (float)steps;
@@ -302,6 +369,9 @@ namespace MomsComing.PlanterPrototype
             hasPreviousStamp = true;
         }
 
+        /// <summary>
+        /// 붓 범위를 도자기 겉면의 삼각형에 맞춰 잘라 해당 영역에만 물감이나 본드를 적용하는 메서드
+        /// </summary>
         private void PaintSurface(SurfaceHit hit, float radius, Vector3 tangent, Vector3 bitangent)
         {
             float limit = radius * Mathf.Cos(Mathf.PI / CircleSides);
@@ -311,19 +381,34 @@ namespace MomsComing.PlanterPrototype
                 Matrix4x4 normalMatrix = matrix.inverse.transpose;
                 foreach (Triangle triangle in surface.triangles)
                 {
-                    if (!triangle.exterior) continue;
+                    if (triangle.exterior == false)
+                    {
+                        continue;
+                    }
                     Vector3 normal = normalMatrix.MultiplyVector(triangle.normal).normalized;
-                    if (Vector3.Dot(normal, hit.normal) < .2f) continue;
+                    if (Vector3.Dot(normal, hit.normal) < .2f)
+                    {
+                        continue;
+                    }
                     Vector3 a = matrix.MultiplyPoint3x4(surface.vertices[triangle.a]);
                     Vector3 b = matrix.MultiplyPoint3x4(surface.vertices[triangle.b]);
                     Vector3 c = matrix.MultiplyPoint3x4(surface.vertices[triangle.c]);
-                    Vector3 cameraDirection = viewCamera.orthographic ? -viewCamera.transform.forward : (viewCamera.transform.position - a).normalized;
-                    if (Vector3.Dot(normal, cameraDirection) <= .001f) continue;
-                    var bounds = new Bounds(a, Vector3.zero);
+                    Vector3 cameraDirection = viewCamera.orthographic == true ? -viewCamera.transform.forward : (viewCamera.transform.position - a).normalized;
+                    if (Vector3.Dot(normal, cameraDirection) <= .001f)
+                    {
+                        continue;
+                    }
+                    Bounds bounds = new Bounds(a, Vector3.zero);
                     bounds.Encapsulate(b); bounds.Encapsulate(c);
-                    if (bounds.SqrDistance(hit.point) > radius * radius * 1.36f) continue;
-                    // Avoid projecting onto a separate parallel wall or underside.
-                    if (Mathf.Abs(Vector3.Dot(hit.point - a, normal)) > radius * .65f) continue;
+                    if (bounds.SqrDistance(hit.point) > radius * radius * 1.36f)
+                    {
+                        continue;
+                    }
+                    // 붓 뒤쪽에 가까이 붙은 면까지 물감이 번지지 않도록 표면 깊이를 확인함
+                    if (Mathf.Abs(Vector3.Dot(hit.point - a, normal)) > radius * .65f)
+                    {
+                        continue;
+                    }
                     clipA.Clear(); clipB.Clear();
                     clipA.Add(a); clipA.Add(b); clipA.Add(c);
                     List<Vector3> input = clipA, output = clipB;
@@ -334,8 +419,19 @@ namespace MomsComing.PlanterPrototype
                         ClipPolygon(input, output, hit.point, outward, limit);
                         List<Vector3> swap = input; input = output; output = swap;
                     }
-                    if (input.Count < 3) continue;
-                    AddPolygon(surface, input, normal);
+                    if (input.Count < 3)
+                    {
+                        continue;
+                    }
+                    // 같은 붓 범위를 사용하되 물감은 표면 색을 바꾸고 본드는 두께가 있는 자국을 남김
+                    if (colorWriter != null)
+                    {
+                        colorWriter(surface.transform, triangle.a, triangle.b, triangle.c, input);
+                    }
+                    else
+                    {
+                        AddPolygon(surface, input, normal);
+                    }
                 }
             }
         }
@@ -489,17 +585,34 @@ namespace MomsComing.PlanterPrototype
             return marks;
         }
 
+        /// <summary>
+        /// 생성한 접착 메시와 붓질 정보를 정리해 다음 작업을 준비하는 메서드
+        /// </summary>
         public void Clear()
         {
             foreach (Surface surface in surfaces)
-            foreach (PaintChunk chunk in surface.chunks)
             {
-                if (chunk.gameObject) { chunk.gameObject.SetActive(false); Destroy(chunk.gameObject); }
-                if (chunk.mesh) Destroy(chunk.mesh);
+                foreach (PaintChunk chunk in surface.chunks)
+                {
+                    if (chunk.gameObject != null)
+                    {
+                        chunk.gameObject.SetActive(false);
+                        Destroy(chunk.gameObject);
+                    }
+                    if (chunk.mesh != null)
+                    {
+                        Destroy(chunk.mesh);
+                    }
+                }
             }
-            surfaces.Clear(); samples.Clear();
-            if (glueMaterial) Destroy(glueMaterial);
+            surfaces.Clear();
+            samples.Clear();
+            if (glueMaterial != null)
+            {
+                Destroy(glueMaterial);
+            }
             glueMaterial = null;
+            colorWriter = null;
             assemblyRoot = null; viewCamera = null;
             totalLength = coveredLength = 0f;
             BreakStroke();
