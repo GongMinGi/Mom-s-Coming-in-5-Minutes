@@ -18,23 +18,26 @@ namespace MomsComing.CatAI
         {
             None,
             PickUpTreat,
+            ReturnTreat,
             OfferTreat,
             Grab
         }
 
         [SerializeField] private CatRoaming cat;
+        [SerializeField] private HouseCatInteraction house;
+        [SerializeField] private SmirkMotion motion;
         [SerializeField] private CharacterController player;
         [SerializeField] private Camera playerCamera;
         [SerializeField] private Transform bodyTarget;
         [SerializeField] private LayerMask blockers;
         [SerializeField, Min(0.1f)] private float reach = 0.98f;
-        [SerializeField, Min(0.1f)] private float steadySeconds = 0.65f;
 
         [Header("포획 중 몸부림")]
+        [SerializeField] private Vector3 heldOffset = new Vector3(0f, -.32f, .69f);
         [SerializeField, Min(0.1f)] private float captureSeconds = 0.65f;
         [Tooltip("고양이가 잡힌 순간부터 빠져나가기까지 걸리는 시간")]
         [SerializeField, Min(0.1f)] private float holdSeconds = 5f;
-        [Tooltip("여러 번의 포획에 걸쳐 모을 털의 목표 가닥 수")]
+        [Tooltip("목표 가닥 수. House_Cat에서는 한 번의 포획 안에 모아야 함")]
         [SerializeField, Min(1)] private int targetFurAmount = 30;
         [Tooltip("한 번 뽑을 때 얻는 최소 가닥 수와 최대 가닥 수")]
         [SerializeField] private Vector2Int furPerPluck = new Vector2Int(2, 4);
@@ -56,11 +59,12 @@ namespace MomsComing.CatAI
         private const float RestHintSeconds = 2.5f;
         private const float TotalHintSeconds = 5.5f;
         private bool readyToCatch;
-        private float steadyTime;
         private bool caught;
         private bool previousLookEnabled;
         private Quaternion cameraRestRotation;
+        private Quaternion cameraAtWindup;
         private Vector3 cameraRestPosition;
+        private Vector3 playerAtCapture;
         private int collectedFur;
         private int furAtCaptureStart;
         private float resultUntil;
@@ -87,6 +91,27 @@ namespace MomsComing.CatAI
         /// 플레이어가 츄르를 집어 손에 들고 있는지 반환하는 프로퍼티
         /// </summary>
         internal bool IsHoldingTreat => isActiveAndEnabled == true && holdingTreat == true;
+        internal bool IsCaught => caught;
+        internal Transform Treat => house && house.Serving ? house.Serving : treatPacket;
+        internal float Progress => collectedFur / (float)targetFurAmount;
+        internal float Remaining => Mathf.Max(0, holdSeconds - elapsed);
+        internal bool Gathering => caught && !striking;
+        internal bool Ready => readyToCatch;
+
+        internal string FocusCat(bool packet)
+        {
+            if (!isActiveAndEnabled || caught) return null;
+            RefreshInteraction(packet);
+            if (packet)
+            {
+                if (interaction == Interaction.ReturnTreat) return "[E] 츄르 반납";
+                if (interaction != Interaction.PickUpTreat) return null;
+                return house.Serving ? "[E] 츄르 꺼내기" : "[E] 츄르 집기";
+            }
+            if (interaction == Interaction.OfferTreat) return "[E] 츄르 주기";
+            if (interaction != Interaction.Grab) return null;
+            return readyToCatch ? "[E] 지금 잡기!" : "[E] 잡기 시도하기";
+        }
 
         private void Awake()
         {
@@ -118,22 +143,36 @@ namespace MomsComing.CatAI
                 return;
             }
 
-            RefreshInteraction(Time.deltaTime);
+            if (house) return;
+            RefreshInteraction();
             if (Keyboard.current == null || Keyboard.current.eKey.wasPressedThisFrame == false)
             {
                 return;
             }
+            UseFocused();
+        }
+
+        internal void UseFocused()
+        {
             // 한 번의 입력은 표시된 행동 하나에만 사용함
             switch (interaction)
             {
                 case Interaction.PickUpTreat:
-                    MomsComing.Interaction.SmallItemHandPose.Attach(treatPacket, playerCamera.transform);
+                    if (!house || !house.Serving)
+                    {
+                        MomsComing.Interaction.SmallItemHandPose.Attach(treatPacket, playerCamera.transform);
+                    }
                     holdingTreat = true;
+                    if (house) house.TakeTreat();
+                    break;
+                case Interaction.ReturnTreat:
+                    Treat.gameObject.SetActive(false);
+                    holdingTreat = false;
                     break;
                 case Interaction.OfferTreat:
                     if (cat.TryAcceptTreat() == true)
                     {
-                        treatPacket.gameObject.SetActive(false);
+                        Treat.gameObject.SetActive(false);
                         holdingTreat = false;
                         hintStartedAt = float.NegativeInfinity;
                     }
@@ -145,13 +184,14 @@ namespace MomsComing.CatAI
                     return;
             }
             // 츄르를 건넨 프레임에도 빈손의 잡기 안내를 바로 표시함
-            RefreshInteraction(0f);
+            if (!house) RefreshInteraction();
+            else interaction = Interaction.None;
         }
 
         /// <summary>
         /// 현재 행동과 포획 가능 여부를 같은 시점의 상태로 갱신하는 메서드
         /// </summary>
-        private void RefreshInteraction(float deltaTime)
+        private void RefreshInteraction(bool packet = false)
         {
             Vector3 body = cat.transform.position + Vector3.up * 0.3f;
             // 먹이를 주고 받을 때는 자세 변화에 흔들리지 않는 같은 몸통 지점을 사용함
@@ -159,31 +199,25 @@ namespace MomsComing.CatAI
             {
                 body = bodyTarget.position;
             }
-            interaction = ResolveInteraction(body);
-            if (interaction == Interaction.Grab && cat.IsRestingQuietly == true && player.isGrounded == true
-                && Vector3.ProjectOnPlane(player.velocity, Vector3.up).sqrMagnitude <= 0.04f)
-            {
-                steadyTime += deltaTime;
-            }
-            else
-            {
-                steadyTime = 0f;
-            }
-            readyToCatch = interaction == Interaction.Grab && cat.CanBeCaught == true
-                && (cat.HasTreatOpening == true || steadyTime >= steadySeconds);
+            interaction = ResolveInteraction(body, packet);
+            readyToCatch = interaction == Interaction.Grab && cat.CanBeCaught;
         }
 
         /// <summary>
         /// 손에 든 츄르와 눈앞 대상의 거리 및 시야로 현재 행동을 결정하는 메서드
         /// </summary>
-        private Interaction ResolveInteraction(Vector3 body)
+        private Interaction ResolveInteraction(Vector3 body, bool packet)
         {
             if (caught == true || player.enabled == false || player.gameObject.activeInHierarchy == false)
             {
                 return Interaction.None;
             }
             Vector3 hand = player.transform.TransformPoint(player.center);
-            float handDistanceSquared = (body - hand).sqrMagnitude;
+            if (house && house.Serving && packet)
+            {
+                if ((treatPacket.position-hand).sqrMagnitude > treatReach*treatReach) return Interaction.None;
+                return holdingTreat ? Interaction.ReturnTreat : Interaction.PickUpTreat;
+            }
             if (holdingTreat == true)
             {
                 if (cat.CanAcceptTreat == true && CanReachWithTreat(body) == true && CanSeeBody(body) == true)
@@ -193,18 +227,18 @@ namespace MomsComing.CatAI
                 return Interaction.None;
             }
             if (treatPacket != null && treatPacket.gameObject.activeInHierarchy == true
+                && (!house || packet)
                 && (treatPacket.position - hand).sqrMagnitude <= treatReach * treatReach
                 && Vector3.Angle(playerCamera.transform.forward, treatPacket.position - playerCamera.transform.position) <= 16f
-                && HasClearReach(playerCamera.transform.position, treatPacket.position) == true)
+                && (house || HasClearReach(playerCamera.transform.position, treatPacket.position)))
             {
                 return Interaction.PickUpTreat;
             }
-            float grabReach = reach;
-            if (cat.IsEatingTreat == true)
-            {
-                grabReach = Mathf.Max(reach, treatReach);
-            }
-            if (cat.CanAttemptGrab == true && handDistanceSquared <= grabReach * grabReach && CanSeeBody(body) == true
+            // Use the same ground-plane distance as the hiss trigger. The reticle
+            // still has to hit the cat, with a clear line from the camera and hand.
+            Vector3 offset = cat.transform.position - player.transform.position;
+            offset.y = 0f;
+            if (cat.CanAttemptGrab && offset.sqrMagnitude <= reach * reach && CanSeeBody(body)
                 && HasClearReach(hand, body) == true)
             {
                 return Interaction.Grab;
@@ -219,7 +253,6 @@ namespace MomsComing.CatAI
         {
             if (readyToCatch == false || cat.TryCapture() == false)
             {
-                steadyTime = 0f;
                 cat.StartleOnMissedGrab();
                 readyToCatch = false;
                 // 고양이가 달아나 잡기 안내가 사라져도 아이의 대사는 끝까지 표시함
@@ -228,9 +261,13 @@ namespace MomsComing.CatAI
             }
 
             caught = true;
+            if (house)
+            {
+                collectedFur = 0;
+                house.SetCapturing(true);
+            }
             furAtCaptureStart = collectedFur;
             readyToCatch = false;
-            steadyTime = 0f;
             elapsed = 0f;
             resultUntil = 0f;
             hintStartedAt = float.NegativeInfinity;
@@ -243,6 +280,7 @@ namespace MomsComing.CatAI
             }
             Transform view = playerCamera.transform;
             cameraRestPosition = view.localPosition;
+            playerAtCapture = player.transform.position;
             cameraRestRotation = view.localRotation;
             startPosition = view.InverseTransformPoint(transform.position);
             startRotation = Quaternion.Inverse(view.rotation) * transform.rotation;
@@ -294,9 +332,9 @@ namespace MomsComing.CatAI
 
             float progress = Mathf.Clamp01(elapsed / captureSeconds);
             float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress / 0.72f));
-            Vector3 held = new Vector3(0f, -0.47f, 0.92f);
+            Vector3 held = motion ? heldOffset : new Vector3(0f, -0.47f, 0.92f);
             // 안기기 시작하면 좌우로 몸을 비틀고 주기적으로 크게 퍼덕이게 함
-            float burst = lift * (0.60f + 0.40f * Mathf.Sin(elapsed * 5.2f));
+            float burst = lift * (motion ? .34f : 1f) * (0.60f + 0.40f * Mathf.Sin(elapsed * 5.2f));
             float twist = Mathf.Sin(elapsed * 23f) * burst;
             float kick = Mathf.Sin(elapsed * 31f) * burst;
             Transform view = playerCamera.transform;
@@ -307,7 +345,8 @@ namespace MomsComing.CatAI
                 * Quaternion.Euler(kick * 16f, twist * 24f, -twist * 35f);
             transform.SetPositionAndRotation(view.TransformPoint(position), view.rotation * rotation);
 
-            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame == true)
+            if ((!house || Cursor.lockState == CursorLockMode.Locked) &&
+                Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame == true)
             {
                 CollectFur();
             }
@@ -318,7 +357,7 @@ namespace MomsComing.CatAI
         /// </summary>
         private void CollectFur()
         {
-            if (collectedFur >= targetFurAmount)
+            if (!Gathering || collectedFur >= targetFurAmount || (house && !house.CanGather))
             {
                 return;
             }
@@ -327,6 +366,7 @@ namespace MomsComing.CatAI
             collectedFur += Mathf.Min(amount, targetFurAmount - collectedFur);
             if (collectedFur == targetFurAmount)
             {
+                if (house) house.Award();
                 BeginReleaseStrike();
                 onFurPlucked.Invoke();
             }
@@ -337,9 +377,11 @@ namespace MomsComing.CatAI
         /// </summary>
         private void BeginReleaseStrike()
         {
+            if (motion) motion.Strike();
             striking = true;
             elapsed = 0f;
             Transform view = playerCamera.transform;
+            cameraAtWindup = view.localRotation;
             startPosition = view.InverseTransformPoint(transform.position);
             startRotation = Quaternion.Inverse(view.rotation) * transform.rotation;
         }
@@ -357,10 +399,13 @@ namespace MomsComing.CatAI
                 return;
             }
             float windup = Mathf.SmoothStep(0f, 1f, elapsed / WindupSeconds);
+            // Cinemachine updates between frames. Keep the swipe in the same view as the
+            // struggle and recoil, including when the player was looking down to grab.
+            if (house) view.localRotation = Quaternion.Slerp(cameraAtWindup, cameraRestRotation, windup);
             float swipe = Mathf.Clamp01((elapsed - WindupSeconds) / SwipeSeconds);
             float swing = swipe * swipe;
-            Vector3 position = Vector3.Lerp(startPosition, new Vector3(0.05f, -0.37f, 1.08f), windup);
-            position = Vector3.Lerp(position, new Vector3(0f, -0.36f, 0.90f), swing);
+            Vector3 position = Vector3.Lerp(startPosition, motion ? new Vector3(.04f, -.27f, .74f) : new Vector3(0.05f, -0.37f, 1.08f), windup);
+            position = Vector3.Lerp(position, motion ? new Vector3(0f, -.20f, .51f) : new Vector3(0f, -0.36f, 0.90f), swing);
             Quaternion rotation = Quaternion.Slerp(startRotation, Quaternion.Euler(-6f, 165f, 12f), windup);
             rotation = Quaternion.Slerp(rotation, Quaternion.Euler(0f, 180f, 0f), swing);
             PoseStrikePaw(Vector3.Lerp(RaisedPaw * windup, ExtendedPaw, swing));
@@ -371,6 +416,7 @@ namespace MomsComing.CatAI
                 contactPose = new Pose(transform.position, transform.rotation);
                 landingPose = cat.GetReleasePose(out landingOnPerch);
                 madeContact = true;
+                if (motion) motion.Drop();
                 elapsed = 0f;
                 RestoreLookInput();
             }
@@ -402,7 +448,7 @@ namespace MomsComing.CatAI
                 * (1f - Mathf.SmoothStep(0f, 1f, (elapsed - 0.085f) / 0.32f));
             float angle = releaseHitDegrees * recoil;
             Vector3 kick = cameraRestRotation * Vector3.back * (releaseKnockback * recoil);
-            playerCamera.transform.SetLocalPositionAndRotation(cameraRestPosition + kick,
+            playerCamera.transform.SetLocalPositionAndRotation(RestPosition() + kick,
                 cameraRestRotation * Quaternion.Euler(angle, 0f, -angle * 0.3f));
 
             float drop = Mathf.Clamp01((elapsed - ContactSeconds) / DropSeconds);
@@ -415,6 +461,15 @@ namespace MomsComing.CatAI
                 ReleaseCat();
                 resultUntil = Time.time + 2f;
             }
+        }
+
+        private Vector3 RestPosition()
+        {
+            // House_Cat's Cinemachine camera is a world root. The player can
+            // still move during the capture and must not snap back on release.
+            return house && player && !playerCamera.transform.parent
+                ? cameraRestPosition + (player.transform.position - playerAtCapture)
+                : cameraRestPosition;
         }
 
         private void OnValidate()
@@ -432,7 +487,7 @@ namespace MomsComing.CatAI
             striking = false;
             if (playerCamera != null)
             {
-                playerCamera.transform.SetLocalPositionAndRotation(cameraRestPosition, cameraRestRotation);
+                playerCamera.transform.SetLocalPositionAndRotation(RestPosition(), cameraRestRotation);
             }
             if (madeContact == false)
             {
@@ -451,6 +506,12 @@ namespace MomsComing.CatAI
                 }
             }
             madeContact = false;
+            if (house)
+            {
+                collectedFur = 0;
+                interaction = Interaction.None;
+                house.SetCapturing(false);
+            }
         }
 
         /// <summary>
@@ -467,7 +528,6 @@ namespace MomsComing.CatAI
 
         private void OnDisable()
         {
-            steadyTime = 0f;
             interaction = Interaction.None;
             readyToCatch = false;
             hintStartedAt = float.NegativeInfinity;
@@ -482,7 +542,8 @@ namespace MomsComing.CatAI
         {
             float hintAge = Time.time - hintStartedAt;
             bool showHint = caught == false && hintAge < TotalHintSeconds;
-            bool showResult = Time.time < resultUntil;
+            bool showResult = !house && Time.time < resultUntil;
+            if (house && !showHint) return;
             if (striking == true || (interaction == Interaction.None && caught == false && showHint == false && showResult == false))
             {
                 return;
@@ -516,7 +577,7 @@ namespace MomsComing.CatAI
                 GUI.Box(new Rect(center - 210f, row, 420f, 46f), notice, messageStyle);
                 row += 48f;
             }
-            if (interaction == Interaction.Grab)
+            if (!house && interaction == Interaction.Grab)
             {
                 string text = "[E] 잡기 시도하기";
                 if (readyToCatch == true)
@@ -528,20 +589,22 @@ namespace MomsComing.CatAI
                 row += 48f;
                 messageStyle.normal.textColor = Color.white;
             }
-            if (interaction == Interaction.OfferTreat)
+            if (!house && interaction == Interaction.OfferTreat)
             {
                 GUI.Box(new Rect(center - 118f, row, 236f, 44f), "[E] 츄르 주기", messageStyle);
             }
-            else if (interaction == Interaction.PickUpTreat)
+            else if (!house && interaction == Interaction.PickUpTreat)
             {
                 GUI.Box(new Rect(center - 118f, row, 236f, 44f), "[E] 츄르 집기", messageStyle);
             }
             if (showHint == true)
             {
                 string line = "아이   “앗, 놀랐나 봐. 쉴 때 살금살금 다가가 볼까?”";
+                if (house) line = "아이   “쉬고 있을 때 Ctrl을 누르고 살금살금 다가가 보자.”";
                 if (hintAge >= RestHintSeconds && treatPacket != null && treatPacket.gameObject.activeInHierarchy == true)
                 {
                     line = "아이   “츄르라면 좋아할 텐데… 하나 줘 볼까?”";
+                    if (house && house.Serving) line = "아이   “소파 위 츄르통에서 하나 더 꺼내 볼까?”";
                 }
                 else if (hintAge >= RestHintSeconds)
                 {

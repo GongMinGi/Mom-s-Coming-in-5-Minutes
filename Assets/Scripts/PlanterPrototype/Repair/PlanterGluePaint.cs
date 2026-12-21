@@ -34,6 +34,7 @@ namespace MomsComing.PlanterPrototype
 
         public float Coverage01 => totalLength > 0f ? Mathf.Clamp01(coveredLength / totalLength) : 0f;
         public int SampleCount => samples.Count;
+        public bool HasPaint => surfaces.Exists(surface => surface.chunks.Count > 0);
 
         /// <summary>Owns painted geometry after the minigame ends; the planter disposes it on reset or break.</summary>
         public sealed class RetainedMarks : IDisposable
@@ -251,12 +252,13 @@ namespace MomsComing.PlanterPrototype
                 return null;
             }
             Surface surface = new Surface { transform = part, vertices = mesh.vertices };
+            var mask = mesh.uv;
             for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
             {
                 int[] indices = mesh.GetTriangles(submesh);
                 for (int i = 0; i + 2 < indices.Length; i += 3)
                 {
-                    surface.triangles.Add(new Triangle(indices[i], indices[i + 1], indices[i + 2], submesh == 0, surface.vertices));
+                    surface.triangles.Add(new Triangle(indices[i], indices[i + 1], indices[i + 2], PlanterRepairOutline.Exterior(mask, indices[i], submesh), surface.vertices));
                 }
             }
             surfaces.Add(surface);

@@ -25,8 +25,10 @@ namespace MomsComing.PlanterPrototype
         private RigidbodyInterpolation originalInterpolation;
         private CollisionDetectionMode originalCollisionDetection;
         private bool initialized;
+        private readonly HeldItemShadows heldShadows = new();
 
         private void Awake() => Initialize();
+        private void OnDestroy() => heldShadows.Release();
 
         private void Initialize()
         {
@@ -67,21 +69,21 @@ namespace MomsComing.PlanterPrototype
             MeshFilter filter = GetComponent<MeshFilter>();
             Vector3 size = filter != null ? Vector3.Scale(filter.sharedMesh.bounds.size, originalWorldScale) : WorldBounds.size;
             float largestDimension = Mathf.Max(size.x, size.y, size.z);
-            float scale = largestDimension > 0.001f ? Mathf.Min(1f, displaySize / largestDimension) : 1f;
             ReleaseSlot();
             Freeze();
             SetColliders(false);
             body.detectCollisions = false;
             IsHeld = true;
-            transform.SetParent(cameraTransform, true);
-            transform.localPosition = position;
-            transform.localRotation = Quaternion.Euler(eulerAngles);
-            SetWorldScale(originalWorldScale * scale);
+            SetWorldScale(originalWorldScale);
+            FirstPersonInteraction.AttachToHand(transform, cameraTransform, position,
+                Quaternion.Euler(eulerAngles), displaySize, largestDimension);
+            heldShadows.Apply(transform);
         }
 
         internal void Place(PlanterPlacementSurface surface, Transform slot)
         {
             Initialize();
+            heldShadows.Release();
             RestoreRepairPhysics();
             Freeze();
             SetColliders(false);
@@ -99,6 +101,7 @@ namespace MomsComing.PlanterPrototype
         /// <summary>수리 중 물리 충돌을 차단하고 슬롯을 해제한다.</summary>
         public void EnterRepair(Transform parent)
         {
+            heldShadows.Release();
             Initialize(); RestoreRepairPhysics(); ReleaseSlot(); Freeze(); IsHeld=false; IsInRepair=true;
             SetColliders(false); body.detectCollisions=false;
             transform.SetParent(parent,true); SetWorldScale(originalWorldScale);
@@ -106,6 +109,7 @@ namespace MomsComing.PlanterPrototype
         /// <summary>수리 실패 조각을 다시 물리 상태로 복구한다.</summary>
         public void ReleaseFromRepair(Vector3 velocity)
         {
+            heldShadows.Release();
             Initialize(); RestoreRepairPhysics(); ReleaseSlot();
             transform.SetParent(planter != null ? planter.debrisRoot : null,true); IsInRepair=false; IsHeld=false;
             SetWorldScale(originalWorldScale); SetColliders(true); body.detectCollisions=true;
@@ -138,6 +142,7 @@ namespace MomsComing.PlanterPrototype
         internal void ResetInteractionState()
         {
             Initialize();
+            heldShadows.Release();
             RestoreRepairPhysics();
             ReleaseSlot();
             IsInRepair = false;

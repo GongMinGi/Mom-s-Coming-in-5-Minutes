@@ -15,6 +15,7 @@ namespace MomsComing.CatAI
         [SerializeField] private BoxCollider floor;
         [SerializeField] private LayerMask geometryLayers;
         [SerializeField] private LayerMask walkableLayers;
+        [SerializeField] private BoxCollider roomLimits;
 
         private NavMeshData data;
         private NavMeshDataInstance instance;
@@ -29,7 +30,15 @@ namespace MomsComing.CatAI
 
             // 감지용 트리거는 수집 대상에서 제외하고 방 아래의 실제 충돌 형상만 사용함
             List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
-            NavMeshBuilder.CollectSources(transform, geometryLayers, NavMeshCollectGeometry.PhysicsColliders,
+            if (roomLimits)
+            {
+                // The house floor is shared by all rooms. Clip the bake to the lounge,
+                // collecting furniture and walls from their separate prefab roots.
+                NavMeshBuilder.CollectSources(roomLimits.bounds, geometryLayers, NavMeshCollectGeometry.PhysicsColliders,
+                    1, new List<NavMeshBuildMarkup>(), sources);
+                sources.RemoveAll(s => s.component is Collider c && (c.isTrigger || c.attachedRigidbody));
+            }
+            else NavMeshBuilder.CollectSources(transform, geometryLayers, NavMeshCollectGeometry.PhysicsColliders,
                 1, new List<NavMeshBuildMarkup>(), sources);
             // 옮긴 물건의 원래 위치가 계속 막히지 않도록 고정 지형 생성 대상에서 제외함
             sources.RemoveAll(source => source.component != null
@@ -48,6 +57,7 @@ namespace MomsComing.CatAI
             NavMeshBuildSettings settings = NavMesh.GetSettingsByID(AgentTypeId);
             Bounds bounds = floor.bounds;
             bounds.Expand(new Vector3(1f, 4f, 1f));
+            if (roomLimits) bounds = roomLimits.bounds;
             data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
             if (data != null)
             {

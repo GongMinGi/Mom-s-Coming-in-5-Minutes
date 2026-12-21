@@ -9,6 +9,8 @@ namespace MomsComing.CatAI
     {
         [SerializeField] private Transform approach;
         [SerializeField] private Transform perch;
+        [Tooltip("Turn parallel to a narrow ledge during the upward jump.")]
+        public bool landSideways;
 
         /// <summary>
         /// 가구와 두 이동 지점의 사용 가능 여부를 확인하는 메서드
