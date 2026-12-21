@@ -68,6 +68,7 @@ namespace MomsComing.MomAI
         private readonly List<Contradiction> contradictions = new List<Contradiction>();
         private int evadePenalty;
         private int attitudePenalty;
+        private bool abusiveEnding;
 
         /// <summary>Final gameplay score captured when Mom arrives. Never below zero.</summary>
         public int InitialSuspicion { get; private set; }
@@ -106,6 +107,7 @@ namespace MomsComing.MomAI
         {
             get
             {
+                if (abusiveEnding) return 100;
                 long evidence = 0;
                 foreach (var issue in issues.Values)
                     if (issue.IsOpen) evidence += Math.Max(0, issue.Score);
@@ -189,7 +191,12 @@ namespace MomsComing.MomAI
         {
             if (attitude == Attitude.Normal) return;
             RudeStrikes++;
-            attitudePenalty += attitude == Attitude.Abusive ? rules.abusivePenalty : rules.rudePenalty;
+            if (attitude == Attitude.Abusive)
+            {
+                abusiveEnding = true;
+                return;
+            }
+            attitudePenalty += rules.rudePenalty;
         }
 
         /// <summary>같은 질문에 두 번째 회피부터 벌점을 준다.</summary>

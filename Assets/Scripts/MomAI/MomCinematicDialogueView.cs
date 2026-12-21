@@ -55,7 +55,6 @@ namespace MomsComing.MomAI
         private bool changeKey;
         private bool retry;
         private string pendingText;
-        private Answer pendingChoice;
         private bool focusChat;
         private bool focusKey;
         private bool endingReported;
@@ -241,12 +240,6 @@ namespace MomsComing.MomAI
                 retry = false;
                 if (!string.IsNullOrEmpty(failedText)) SendToAI(failedText);
             }
-            if (pendingChoice != null && CanSend)
-            {
-                var answer = pendingChoice;
-                pendingChoice = null;
-                ApplyAnswer(answer);
-            }
             if (pendingText != null && CanSend)
             {
                 string text = pendingText;
@@ -368,16 +361,17 @@ namespace MomsComing.MomAI
             if (indices.Count == 0) { PresentLines(from); return; }
             var originals = indices.Select(conv.MomLineAt).ToList();
             int sentGeneration = generation;
+            bool merge = conv.CanMergeMomLines(indices);
             string body = MomAIProtocol.RequestBody(model, reasoningEffort, maxOutputTokens,
-                MomAIProtocol.RewriteInstructions(conv), MomAIProtocol.RewriteInput(originals),
+                MomAIProtocol.RewriteInstructions(conv, from, merge), MomAIProtocol.RewriteInput(originals),
                 "mom_lines", MomAIProtocol.RewriteSchema());
             status = "엄마가 생각하고 있어요…";
             StartCoroutine(client.Send(apiKey, body, timeoutSeconds,
                 json =>
                 {
                     if (generation != sentGeneration || conversation != conv) return;
-                    var lines = MomAIProtocol.AcceptRewrite(originals, Parse<MomAIRewrite>(json));
-                    for (int i = 0; i < indices.Count; i++) conv.ReplaceMomLine(indices[i], lines[i]);
+                    var lines = MomAIProtocol.AcceptRewrite(originals, Parse<MomAIRewrite>(json), merge);
+                    conv.ApplyMomResponse(indices, lines);
                     status = "";
                     PresentLines(from);
                 },
@@ -495,9 +489,7 @@ namespace MomsComing.MomAI
             float left = Mathf.Max(48, (width - 1472) * 0.5f);
             float barWidth = width - left * 2;
             float barY = height - 126;
-            int choiceCount = active && conversation.Current != null && conversation.Current.ChoicesOnly
-                ? conversation.Current.Choices.Count : 0;
-            float subtitleBottom = active ? barY - 32 - (choiceCount > 0 ? choiceCount * 55 + 26 : 0) : height - 96;
+            float subtitleBottom = active ? barY - 32 : height - 96;
             var subtitleRect = new Rect(left + 20, subtitleBottom - 156, barWidth - 40, 156);
             if (!string.IsNullOrEmpty(subtitle))
             {
@@ -518,7 +510,6 @@ namespace MomsComing.MomAI
                 Text(new Rect(left + 12, barY - 30, barWidth - (failedText == null ? 24 : 322), 26), hint, small,
                     conversation.Ending == Ending.None ? new Color(1, 1, 1, 0.72f) : Mint);
 
-            DrawChoices(left, barY - 48, barWidth);
 
             var bar = new Rect(left, barY, barWidth, 84);
             Box(bar, new Color(Paper.r, Paper.g, Paper.b, 0.52f), 26);
@@ -532,19 +523,18 @@ namespace MomsComing.MomAI
                 && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
                 && !IsComposing;
             if (enter) e.Use();
-            GUI.enabled = CanType && !conversation.Current.ChoicesOnly;
+            GUI.enabled = CanType;
             GUI.SetNextControlName(ChatControl);
             draft = GUI.TextField(input, draft, MomAIProtocol.MaxInputLength, field);
             if (draft.Length == 0)
             {
                 string placeholder = conversation.Ending != Ending.None ? "대화가 끝났어요"
-                    : conversation.Current != null && conversation.Current.ChoicesOnly ? "엄마에게 할 대답을 골라 주세요"
                     : "대화를 입력하세요…";
                 Text(input, placeholder, field, new Color(Paper.r, Paper.g, Paper.b, 0.55f));
             }
             GUI.enabled = true;
             var send = new Rect(bar.xMax - 74, bar.y + 14, 56, 56);
-            bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft) && !conversation.Current.ChoicesOnly;
+            bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft);
             Box(new Rect(send.x - 5, send.y - 5, 66, 66), new Color(Paper.r, Paper.g, Paper.b, 0.28f), 33);
             Box(send, canSend ? Mint : Paper, 28);
             GUI.enabled = canSend;
@@ -566,20 +556,6 @@ namespace MomsComing.MomAI
             }
         }
 
-        private void DrawChoices(float left, float bottom, float width)
-        {
-            if (conversation.Current == null || !conversation.Current.ChoicesOnly || keyPrompt) return;
-            var choices = conversation.Current.Choices;
-            float y = bottom - choices.Count * 55;
-            float choiceWidth = Mathf.Min(width, 1160);
-            float x = left + (width - choiceWidth) * 0.5f;
-            foreach (var choice in choices)
-            {
-                var rect = new Rect(x, y, choiceWidth, 47);
-                if (PillButton(rect, choice.Text, Paper, CanSend)) pendingChoice = choice;
-                y += 55;
-            }
-        }
 
         private void DrawKeyPrompt(float width, float height)
         {
@@ -673,7 +649,7 @@ namespace MomsComing.MomAI
         private void UpdateImeForFocus()
         {
             string focused = GUI.GetNameOfFocusedControl();
-            bool chatFocused = !keyPrompt && CanType && !conversation.Current.ChoicesOnly
+            bool chatFocused = !keyPrompt && CanType
                 && (focused == ChatControl || focusChat);
             bool keyFocused = keyPrompt && !client.Busy && (focused == KeyControl || focusKey);
             if (!Application.isFocused || (!chatFocused && !keyFocused))

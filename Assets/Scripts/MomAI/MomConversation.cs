@@ -91,6 +91,15 @@ namespace MomsComing.MomAI
             Spend(q);
             log.Add("나: " + answer.Text);
 
+            // 욕설은 일반 주장 판정보다 우선하여 즉시 배드 엔딩으로 처리한다.
+            if (answer.Attitude == Attitude.Abusive)
+            {
+                Suspicion.AddAttitude(Attitude.Abusive);
+                Say("너 지금 엄마한테 무슨 말을 하는 거야? 됐어, 더 들을 필요도 없어.");
+                End(Ending.Caught);
+                return;
+            }
+
             // 말이 안 되는 변명이면 엄마가 바로 혼낸다. 주장이 없으니 아래 판정에서 회피로 세진다.
             if (!string.IsNullOrEmpty(answer.MissingThing)) Say(MomChoiceBook.MissingThingLine(answer.MissingThing));
             else if (answer.Nonsense) Say("무슨 말도 안 되는 소리야? 엄마를 바보로 알아?");
@@ -603,7 +612,7 @@ namespace MomsComing.MomAI
 
         /// <summary>
         /// 다음 질문: 모순 → 필수 의문(점수 높은 순) → 일반 의문. 의심 20 미만이면 묻지 않는다.
-        /// 필수 의문은 3번 답해도 안 풀리면 선택지로 좁혀 계속 묻고, 일반 의문은 3번 뒤 넘어간다. 답변 횟수가 남지 않으면 넘어간다.
+        /// 필수 의문은 3번 답해도 안 풀리면 자유 입력으로 계속 묻고, 일반 의문은 3번 뒤 넘어간다. 답변 횟수가 남지 않으면 넘어간다.
         /// </summary>
         private Question PickQuestion()
         {
@@ -621,7 +630,7 @@ namespace MomsComing.MomAI
 
             var candidates = Suspicion.Issues
                 .Where(i => i.IsOpen && (Suspicion.IsRequired(i) || i.Asked < rules.maxAnswersPerIssue))
-                // 3번 물은 의문은 맨 뒤로 보낸다. 물을 게 그것뿐일 때만 선택지로 좁혀 다시 묻는다.
+                // 3번 물은 의문은 맨 뒤로 보낸다. 물을 게 그것뿐일 때 다시 묻는다.
                 .OrderBy(i => i.Asked >= rules.maxAnswersPerIssue)
                 .ThenByDescending(i => Suspicion.IsRequired(i))
                 .ThenByDescending(i => i.Score)
@@ -636,21 +645,42 @@ namespace MomsComing.MomAI
                 // 닫힌 창문 이야기의 설명을 기다리는 중이면 그것부터 묻는다.
                 bool windowPending = issue.Id == IssueId.Pot && windowStory != null;
                 if (windowPending) line = MomChoiceBook.WindowClosedLine;
+                else if (issue.Id == IssueId.Pot && Suspicion.Has(Obs.PotBroken)
+                    && !claims.Any(c => c.Subject == Vocab.Cat || c.Object == Vocab.Cat))
+                    line = issue.Asked == 0 ? "너 다친 데 없어? 어쩌다 이렇게 됐어?" : "그때 무슨 일이 있었는지 기억나는 대로 말해 봐.";
                 // 이미 "봤다"고 확실히 말했는데 추측을 섞으면 "직접 봤어?" 대신 말이 바뀐 걸 짚는다.
                 if (line == MomChoiceBook.SawItLine && claims.Any(SaidSawIt)) line = MomChoiceBook.SawButGuessLine;
                 // 이미 한 질문을 같은 말로 되풀이하지 않는다.
                 if (issue.AskedLines.Contains(line)) line = MomChoiceBook.RepeatedLine(line);
                 issue.AskedLines.Add(line);
-                // 필수 의문은 3번 답해도 안 풀리면 묻기를 멈추지 않고 선택지로 좁힌다. 일반 의문은 3번 뒤 넘어간다.
-                // 다른 식물 화분은 끝까지 자유롭게 대답하게 둔다.
-                bool narrowed = !MomSuspicion.IsRelentless(issue.Id) && issue.Asked >= rules.maxAnswersPerIssue;
-                if (narrowed && MomChoiceBook.IsGenericFollowUp(line)) line = MomChoiceBook.NarrowedLine;
-                var q = new Question { Key = key, Issue = issue.Id, Line = line, ChoicesOnly = narrowed };
+                // 필수 의문도 자유 입력으로 답변한다.
+                var q = new Question { Key = key, Issue = issue.Id, Line = line };
                 if (windowPending) q.Choices.Add(MomChoiceBook.ClosedWindowChoice);
                 q.Choices.AddRange(MomChoiceBook.For(issue.Id, Suspicion));
                 return q;
             }
             return null;
+        }
+
+        /// <summary>현재 질문에서 확인해야 할 정보의 범위를 AI에 제공한다.</summary>
+        public string GetDialogueGoal()
+        {
+            if (Current == null) return "확정된 반응만 전달";
+            if (Current.ContradictionId >= 0) return Current.Line;
+            switch (Current.Issue)
+            {
+                case IssueId.Pot:
+                    if (windowStory != null) return "창문에 관한 아이의 설명과 관찰의 차이 확인";
+                    return "화분의 상태가 달라진 경위와 아이가 직접 아는 사실 파악";
+                case IssueId.Plant: return "몬스테라의 행방과 다른 식물이 심긴 경위 확인";
+                case IssueId.Glue: return "본드 자국과 화분 수리 경위 확인";
+                case IssueId.Color: return "화분 색이 달라진 이유와 뒷면 확인 필요성 파악";
+                case IssueId.Veranda: return "베란다 화분 또는 흙이 사라진 경위 확인";
+                case IssueId.Stucky: return "스투키가 뽑힌 경위 확인";
+                case IssueId.Shards: return "화분 조각이 발견된 장소와 숨긴 경위 확인";
+                case IssueId.TallPot: return "스투키가 길쭉한 화분에 심긴 경위 확인";
+                default: return "현재 사건의 경위 파악";
+            }
         }
 
         private void Confess()
@@ -716,6 +746,33 @@ namespace MomsComing.MomAI
             string old = MomLineAt(index);
             log[index] = MomPrefix + text;
             if (Current != null && Current.Line == old && index == LastMomLineIndex()) Current.Line = text;
+        }
+
+        /// <summary>연속된 엄마 대사만 합칠 수 있는지 확인한다. 행동 지문과 엔딩은 보존한다.</summary>
+        public bool CanMergeMomLines(IList<int> indices)
+        {
+            if (Current == null || Current.ContradictionId >= 0 || indices.Count < 2) return false;
+            for (int i = 0; i < indices.Count; i++)
+            {
+                if (i > 0 && indices[i] != indices[i - 1] + 1) return false;
+                if (MomLineAt(indices[i]).Contains("(")) return false;
+            }
+            return indices[indices.Count - 1] == log.Count - 1;
+        }
+
+        /// <summary>검증된 응답을 기록하고 연속된 대사를 하나로 합친다.</summary>
+        public void ApplyMomResponse(IList<int> indices, string[] lines)
+        {
+            if (lines.Length == 1 && CanMergeMomLines(indices))
+            {
+                int first = indices[0];
+                log[first] = MomPrefix + lines[0];
+                log.RemoveRange(first + 1, indices.Count - 1);
+                Current.Line = lines[0];
+                return;
+            }
+            if (lines.Length != indices.Count) return;
+            for (int i = 0; i < indices.Count; i++) ReplaceMomLine(indices[i], lines[i]);
         }
 
         private int LastMomLineIndex()

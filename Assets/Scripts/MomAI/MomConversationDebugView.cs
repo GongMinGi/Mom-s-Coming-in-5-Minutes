@@ -36,12 +36,10 @@ namespace MomsComing.MomAI
         private string apiKey = "";
         private string draft = "";
         private string status = "";
-        private bool showChoices;
         // AI가 다시 쓰는 중인 첫 엄마 대사의 기록 위치. -1이면 가린 대사가 없다.
         private int hiddenFrom = -1;
 
         // OnGUI 도중에 대화를 바꾸면 레이아웃 단계와 그리기 단계의 컨트롤 수가 달라진다. 다음 Update에서 처리한다.
-        private Answer pendingAnswer;
         private string pendingText;
         private bool pendingRestart;
         private Vector2 scroll;
@@ -81,15 +79,10 @@ namespace MomsComing.MomAI
                 pendingRestart = false;
                 Begin();
             }
-            else if (pendingAnswer != null && conversation?.Current != null && !client.Busy)
-            {
-                ApplyAnswer(pendingAnswer, "");
-            }
             else if (pendingText != null && conversation?.Current != null && !client.Busy)
             {
                 SendToAI(pendingText);
             }
-            pendingAnswer = null;
             pendingText = null;
         }
 
@@ -109,7 +102,6 @@ namespace MomsComing.MomAI
             conversation.Start();
             draft = "";
             status = "";
-            showChoices = !useAI;
             scroll.y = float.MaxValue;
             RewriteMomLines(0);
         }
@@ -121,7 +113,6 @@ namespace MomsComing.MomAI
             conversation.Answer(answer);
             status = newStatus;
             draft = "";
-            showChoices = !useAI;
             scroll.y = float.MaxValue;
             RewriteMomLines(from);
         }
@@ -154,11 +145,10 @@ namespace MomsComing.MomAI
                     Fail(reason);
                 }));
 
-            // 점수와 턴은 그대로 두고 같은 질문을 선택지로 이어 간다.
+            // 점수와 턴은 그대로 두고 자유 입력으로 재시도한다.
             void Fail(string reason)
             {
-                status = $"AI 실패: {reason}. 선택지로 대답해 주세요.";
-                showChoices = true;
+                status = $"AI 실패: {reason}. 다시 보내 주세요.";
             }
         }
 
@@ -174,8 +164,9 @@ namespace MomsComing.MomAI
             var originals = indices.Select(conversation.MomLineAt).ToList();
             int sentRound = round;
             var conv = conversation;
+            bool merge = conv.CanMergeMomLines(indices);
             string body = MomAIProtocol.RequestBody(model, reasoningEffort, maxOutputTokens,
-                MomAIProtocol.RewriteInstructions(conv), MomAIProtocol.RewriteInput(originals),
+                MomAIProtocol.RewriteInstructions(conv, from, merge), MomAIProtocol.RewriteInput(originals),
                 "mom_lines", MomAIProtocol.RewriteSchema());
             hiddenFrom = indices[0];
 
@@ -184,8 +175,8 @@ namespace MomsComing.MomAI
                 {
                     if (sentRound != round || conversation != conv) return;
                     hiddenFrom = -1;
-                    var lines = MomAIProtocol.AcceptRewrite(originals, Parse<MomAIRewrite>(json));
-                    for (int i = 0; i < indices.Count; i++) conv.ReplaceMomLine(indices[i], lines[i]);
+                    var lines = MomAIProtocol.AcceptRewrite(originals, Parse<MomAIRewrite>(json), merge);
+                    conv.ApplyMomResponse(indices, lines);
                     scroll.y = float.MaxValue;
                 },
                 reason =>
@@ -267,15 +258,7 @@ namespace MomsComing.MomAI
             }
             else if (conversation.Current != null)
             {
-                bool choicesOnly = conversation.Current.ChoicesOnly;
-                if (choicesOnly) GUILayout.Label("엄마가 선택지로 좁혔어요. 이 중에서 골라 주세요.", small);
-                else if (useAI) DrawInput();
-                if (showChoices || !useAI || choicesOnly)
-                {
-                    foreach (var choice in conversation.Current.Choices)
-                        if (GUILayout.Button(choice.Text, button) && !client.Busy) pendingAnswer = choice;
-                }
-                else if (GUILayout.Button("선택지 보기", small)) showChoices = true;
+                DrawInput();
             }
 
             GUILayout.EndArea();
