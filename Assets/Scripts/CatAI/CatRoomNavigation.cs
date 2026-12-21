@@ -31,6 +31,9 @@ namespace MomsComing.CatAI
             List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
             NavMeshBuilder.CollectSources(transform, geometryLayers, NavMeshCollectGeometry.PhysicsColliders,
                 1, new List<NavMeshBuildMarkup>(), sources);
+            // 옮긴 물건의 원래 위치가 계속 막히지 않도록 고정 지형 생성 대상에서 제외함
+            sources.RemoveAll(source => source.component != null
+                && source.component.GetComponentInParent<CatCarryObstacle>() != null);
             for (int index = 0; index < sources.Count; index++)
             {
                 NavMeshBuildSource source = sources[index];

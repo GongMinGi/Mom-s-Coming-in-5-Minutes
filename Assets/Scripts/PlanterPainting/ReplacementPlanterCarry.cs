@@ -49,6 +49,7 @@ namespace MomsComing.PlanterPainting
             // 씬 시작 시 화분이 똑바로 서 있을 때의 실물 충돌 범위를 보관함
             shellBounds = planter.intactCollider.bounds;
             shellBounds.center -= planter.transform.position;
+            planter.intactCollider.gameObject.AddComponent<MomsComing.CatAI.CatCarryObstacle>();
         }
 
         /// <summary>

@@ -1130,6 +1130,25 @@ namespace MomsComing.CatAI
             }
 
             Vector3 corner = corners[cornerIndex];
+            // 이미 계산한 경로 위에 새 장애물이 놓였으면 도착으로 처리하기 전에 우회로를 구함
+            NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+            if (NavMesh.Raycast(transform.position, corner, out NavMeshHit boundary, filter) == true
+                && Vector3.Distance(boundary.position, corner) > 0.025f)
+            {
+                if (state == State.Fleeing)
+                {
+                    ChooseEscapePath(alert.PlayerPosition);
+                }
+                else if (TryGroundPath(corners[corners.Length - 1], out corners) == true && corners.Length > 1)
+                {
+                    cornerIndex = 1;
+                }
+                else
+                {
+                    BeginNextWalk();
+                }
+                return false;
+            }
             Vector3 offset = corner - transform.position;
             Vector3 direction = Vector3.ProjectOnPlane(offset, Vector3.up).normalized;
             TurnTowards(direction, deltaTime);
