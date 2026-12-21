@@ -33,6 +33,9 @@
 | `sfx_cat_annoyed.mp3` | 고양이 짜증 소리 |
 | `sfx_cat_hiss.mp3` | 고양이 하악질 |
 | `sfx_cat_scream.mp3` | 고양이 비명 |
+| `sfx_cat_land.mp3` | 고양이 착지 |
+| `sfx_cat_run.mp3` | 고양이 달리기 |
+| `sfx_cat_walk.mp3` | 고양이 걷기 |
 
 ### 발걸음 / 아이템 / 청소
 | 파일 | 설명 |
@@ -43,6 +46,10 @@
 | `sfx_item_drop.mp3` | 물건 놓기 |
 | `sfx_broom_sweep.mp3` | 빗자루 쓰는 소리 |
 | `sfx_pot_break_01.wav` | 항아리 깨지는 소리 |
+| `sfx_pot_scattering.mp3` | 항아리 파편 흩어짐 |
+| `sfx_envelope_open.mp3` | 봉투 열기 |
+| `sfx_envelope_pickup.mp3` | 봉투 줍기 |
+| `sfx_money_discovery.mp3` | 돈 발견 |
 
 ### 엄마 / 연출
 | 파일 | 설명 |
@@ -66,15 +73,3 @@
 | `sfx_ui_warning.mp3` | 경고음 |
 | `sfx_ui_beep_short.wav` | 짧은 삑 소리 |
 | `sfx_ui_beep_long.wav` | 긴 삑 소리 |
-
-## 아직 Assets에 없는 효과음 (기획 폴더에만 있음)
-
-| 파일 | 설명 |
-|---|---|
-| `sfx_cat_land` | 고양이 착지 |
-| `sfx_cat_run` | 고양이 달리기 |
-| `sfx_cat_walk` | 고양이 걷기 |
-| `sfx_envelope_open` | 봉투 열기 |
-| `sfx_envelope_pickup` | 봉투 줍기 |
-| `sfx_money_discovery` | 돈 발견 |
-| `sfx_pot_scattering` | 항아리 파편 흩어짐 |
