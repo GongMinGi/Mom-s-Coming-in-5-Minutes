@@ -86,6 +86,14 @@ public sealed class HousePlanterValidation
     {
         var repair=Object.FindAnyObjectByType<HouseRepair>();
         var glue=repair.GetComponent<PlanterGlueMinigame>();
+        void CheckCollapseStart()
+        {
+            Check(repair.Controller.State==PlanterRepairState.Collapsing &&
+                !repair.house.viewCamera.orthographic && repair.cameraBrain.enabled &&
+                repair.movement.enabled && !repair.house.IntroActive &&
+                repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic),
+                "first person and falling shards together at collapse start");
+        }
         while (!glue.IsRunning && Time.time<6) yield return null;
         Check(glue.IsRunning && repair.Controller.State==PlanterRepairState.Gluing &&
             repair.GetComponent<PlanterRepairAssembly>().SnappedCount==9 && repair.Controller.HasGlue &&
@@ -94,6 +102,8 @@ public sealed class HousePlanterValidation
         yield return null;
         Check(repair.Controller.State==PlanterRepairState.Gluing,"restart developer test");
         repair.Controller.CancelRepair();
+        while (repair.Controller.State is PlanterRepairState.Gluing or PlanterRepairState.Evaluating) yield return null;
+        CheckCollapseStart();
         while(repair.Controller.IsActive) yield return null;
         Check(repair.surface.OccupiedCount==0 && repair.movement.enabled && repair.cameraBrain.enabled &&
             repair.Controller.HasGlue && glue.Outcome==PlanterGlueOutcome.Failed, "unglued collapse");
@@ -113,7 +123,7 @@ public sealed class HousePlanterValidation
         piece.transform.position+=piece.TargetCenterWorld-piece.MeshCenterWorld;
         Check(assembly.TrySnap(piece,cam.WorldToScreenPoint(piece.TargetCenterWorld),cam),"partial assembly");
         ctrl.CancelRepair();
-        Check(ctrl.State==PlanterRepairState.Collapsing, "collapse partial assembly");
+        CheckCollapseStart();
         while (ctrl.IsActive) yield return null;
         Check(ctrl.HasGlue && repair.surface.OccupiedCount==0 &&
             repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic), "loose shards after Esc");

@@ -24,6 +24,7 @@ public static class HouseCatValidation
 
     public static void Run() => RunScene("Assets/Scenes/House_Cat.unity");
     public static void RunHouse() => RunScene("Assets/Scenes/House.unity");
+    public static void RunPolishing() => RunScene("Assets/Scenes/House_Polishing.unity");
 
     static void RunScene(string path)
     {
@@ -97,7 +98,9 @@ public static class HouseCatValidation
     {
         var house = Object.FindAnyObjectByType<HouseInteractionController>();
         var home = house.catInteraction;
-        if (house.gameObject.scene.name == "House")
+        bool polishing = house.gameObject.scene.name == "House_Polishing";
+        bool integrated = polishing || house.gameObject.scene.name == "House";
+        if (integrated)
         {
             Require(house.planters && house.planters.repair && house.planters.Hero &&
                 !Field<MomsComing.PlanterPrototype.BreakablePlanter>(home,"planter") &&
@@ -126,7 +129,6 @@ public static class HouseCatValidation
         var cushion = new Pose(seat.position,seat.rotation);
         Require(Object.FindObjectsByType<CatRoaming>().Length==1 && !seat.GetComponentInParent<CatRoaming>(),
             "only the cat runs roaming AI");
-        bool integrated = house.gameObject.scene.name == "House";
         float eyeHeight = integrated ? 1f : 1.6f;
         if (integrated)
         {
@@ -300,8 +302,10 @@ public static class HouseCatValidation
         began=Time.time;
         while(Time.time-began<.60f)yield return null;
         Shot("Caught",view.position,view.position+view.forward);
-        Require(Mathf.Abs(view.InverseTransformPoint(cat.transform.position).z-(integrated ? .43f : .51f))<.005f,
-            "closer hold position");
+        var held = view.InverseTransformPoint(cat.transform.position);
+        Require(Mathf.Abs(held.z-(integrated ? .43f : .51f))<.005f, "closer hold position");
+        // The struggle adds at most 1.87 cm of vertical movement.
+        if (integrated) Require(Mathf.Abs(held.y-(polishing ? -.50f : -.53f))<.02f, "hold position "+held);
         Require(!rings.Any(l=>l.gameObject.activeInHierarchy),"no debug sphere while held");
         var coat=Field<SkinnedMeshRenderer>(motion,"coat");
         var baked=new Mesh();
@@ -375,11 +379,11 @@ public static class HouseCatValidation
             {
                 cat.transform.position=new(1,chase=="Fleeing" ? 0 : .45f,2);
                 Call(cat,"EnterState",Enum.Parse(stateType,chase));
-                Aim(new(1,.03f,1.38f),body.bounds.center);
-                Require(!house.RefreshFocus() || !house.FocusPrompt.Contains("잡기"),chase+" beyond 0.6m");
-                Aim(new(1,.03f,1.42f),body.bounds.center);
+                Aim(new(1,.03f,polishing ? 1.24f : 1.38f),body.bounds.center);
+                Require(!house.RefreshFocus() || !house.FocusPrompt.Contains("잡기"),chase+" beyond capture range");
+                Aim(new(1,.03f,polishing ? 1.25f : 1.42f),body.bounds.center);
                 Use(body.bounds.center,"지금 잡기");
-                Require(house.IntroActive && !Field<bool>(cat,"escaping"),chase+" captured within 0.6m");
+                Require(house.IntroActive && !Field<bool>(cat,"escaping"),chase+" captured within range");
                 Call(capture,"PresentCapture",5.01f);
                 while(house.IntroActive)yield return null;
             }
