@@ -2,7 +2,9 @@ using UnityEngine;
 
 namespace MomsComing.PlanterPrototype
 {
-    /// <summary>A pre-fractured terracotta shell, loose soil and a separately simulated plant.</summary>
+    /// <summary>
+    /// 화분의 파손과 복원을 관리하고 파손 시 도자기 조각과 식물, 흙을 분리하는 클래스
+    /// </summary>
     public sealed class BreakablePlanter : MonoBehaviour
     {
         [Header("Assembled planter")]
@@ -33,6 +35,7 @@ namespace MomsComing.PlanterPrototype
         private PartPose plantPose;
         private PartPose soilPose;
         private Vector3 incomingVelocity;
+        private bool breakOnImpact = true;
         private bool initialized;
         private GameObject repairAppearance;
         private Renderer[] replacedRenderers;
@@ -87,10 +90,42 @@ namespace MomsComing.PlanterPrototype
         /// <summary>파괴 전 조각의 로컬 크기를 반환한다.</summary>
         public Vector3 GetOriginalShardScale(int index) { Initialize(); return shardPoses[index].scale; }
 
+        /// <summary>
+        /// 온전한 화분을 손에 들 수 있게 낙하와 충돌 판정을 멈추는 메서드
+        /// </summary>
+        public bool TryHoldIntact()
+        {
+            if (IsBroken == true)
+            {
+                return false;
+            }
+
+            // 약한 충돌로 살아남은 화분도 다시 들었다가 떨어뜨릴 수 있게 함
+            MakeDormant(body);
+            IsReleased = false;
+            intactCollider.enabled = false;
+            return true;
+        }
+
+        /// <summary>
+        /// 기본 낙하에서는 충격에 의한 파손을 허용하는 메서드
+        /// </summary>
         public void Release()
         {
+            Release(true);
+        }
+
+        /// <summary>
+        /// 손을 놓은 순간의 파손 가능 여부를 이번 낙하에 기록하는 메서드
+        /// </summary>
+        public void Release(bool canBreak)
+        {
             Initialize();
-            if (IsReleased || IsBroken) return;
+            if (IsReleased == true || IsBroken == true)
+            {
+                return;
+            }
+            breakOnImpact = canBreak;
             IsReleased = true;
             body.isKinematic = false;
             body.useGravity = true;
@@ -105,9 +140,15 @@ namespace MomsComing.PlanterPrototype
                 incomingVelocity = body.linearVelocity;
         }
 
+        /// <summary>
+        /// 낙하를 시작할 때 허용한 파손 조건과 충돌 속도를 확인해 화분을 깨뜨리는 메서드
+        /// </summary>
         private void OnCollisionEnter(Collision collision)
         {
-            if (!IsReleased || IsBroken || collision.relativeVelocity.magnitude < breakSpeed) return;
+            if (IsReleased == false || IsBroken == true || breakOnImpact == false || collision.relativeVelocity.magnitude < breakSpeed)
+            {
+                return;
+            }
             ContactPoint contact = collision.GetContact(0);
             Fracture(contact.point, incomingVelocity);
         }
