@@ -14,6 +14,7 @@ namespace MomsComing.PlanterPrototype
         private readonly List<PlanterRepairPiece> pieces = new();
         private readonly List<Transform> guides = new();
         private Pose restingPose;
+        private Pose assemblyStartPose;
         private Bounds assemblyBounds;
         private bool hasRestingPose;
         private float tableHeight;
@@ -34,6 +35,7 @@ namespace MomsComing.PlanterPrototype
             if (!hasRestingPose)
             {
                 restingPose = new Pose(assemblyRoot.position, assemblyRoot.rotation);
+                assemblyStartPose = restingPose;
                 hasRestingPose = true;
             }
             ResetRotation();
@@ -92,6 +94,20 @@ namespace MomsComing.PlanterPrototype
         }
         /// <summary>실패한 드래그를 원래 더미로 돌린다.</summary>
         public void ReturnToPile(PlanterRepairPiece piece) => piece.ReturnToPile(piecePileRoot);
+        /// <summary>Skip manual collection/dragging while using the controller's inspector test option.</summary>
+        public void SnapAllPiecesForTesting()
+        {
+            var visual = GetComponent<PlanterRepairVisual>();
+            foreach (var piece in pieces)
+            {
+                if (!piece || piece.IsSnapped) continue;
+                piece.Snap(snappedPiecesRoot);
+                piece.SnapTarget.gameObject.SetActive(false);
+                SnappedCount++;
+                if (visual) visual.ShowCrack(piece);
+            }
+            Physics.SyncTransforms();
+        }
         /// <summary>Keep selection in front of both the ghost and the overlapping pile.</summary>
         public float GetSelectionDepth(Camera camera)
         {
@@ -136,6 +152,12 @@ namespace MomsComing.PlanterPrototype
         {
             if (assemblyRoot && hasRestingPose) assemblyRoot.SetPositionAndRotation(restingPose.position, restingPose.rotation);
         }
+        /// <summary>Move the upright vase and its rotation pivot together for the glue phase.</summary>
+        public void SetRestingPosition(Vector3 position)
+        {
+            restingPose.position = position;
+            ResetRotation();
+        }
         /// <summary>수리 취소 시 원래 인덱스 슬롯으로 복구한다.</summary>
         public void RestorePieces(PlanterPlacementSurface surface)
         {
@@ -150,6 +172,7 @@ namespace MomsComing.PlanterPrototype
             foreach(var piece in pieces) if(piece) piece.Dispose(keepCracks);
             foreach(var guide in guides) if(guide) { guide.gameObject.SetActive(false); Destroy(guide.gameObject); }
             pieces.Clear(); guides.Clear(); SnappedCount=0;
+            if (hasRestingPose) restingPose = assemblyStartPose;
             ResetRotation();
         }
     }
