@@ -32,6 +32,7 @@ namespace MomsComing.PlanterPrototype
 
         public float Coverage01 => totalLength > 0f ? Mathf.Clamp01(coveredLength / totalLength) : 0f;
         public int SampleCount => samples.Count;
+        public bool HasPaint => surfaces.Exists(surface => surface.chunks.Count > 0);
 
         /// <summary>Owns painted geometry after the minigame ends; the planter disposes it on reset or break.</summary>
         public sealed class RetainedMarks : IDisposable

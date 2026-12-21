@@ -40,7 +40,7 @@ public static class HouseCatValidation
         if (!SessionState.GetBool(Key, false)) return;
         try
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(Key+"Time", 0) > 140)
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(Key+"Time", 0) > 240)
                 throw new TimeoutException("House_Cat smoke test timed out");
             if (!EditorApplication.isPlaying || Time.time < .5f || last == Time.frameCount) return;
             last = Time.frameCount;
@@ -126,16 +126,27 @@ public static class HouseCatValidation
         var cushion = new Pose(seat.position,seat.rotation);
         Require(Object.FindObjectsByType<CatRoaming>().Length==1 && !seat.GetComponentInParent<CatRoaming>(),
             "only the cat runs roaming AI");
+        bool integrated = house.gameObject.scene.name == "House";
+        float eyeHeight = integrated ? 1f : 1.6f;
+        if (integrated)
+        {
+            Require(Mathf.Abs(view.position.y-player.transform.position.y-1f)<.04f &&
+                Mathf.Approximately(house.interactionDistance,1.5f), "eye height 1 m and reach 1.5 m");
+            Call(cat,"CollectFurniture");
+            var spots = Field<System.Collections.Generic.HashSet<CatClimbSpot>>(cat,"furnitureCandidates");
+            Require(spots.Count==9 && spots.Any(spot=>spot.name=="PlantTable"), "lounge climb spots including table");
+        }
         var area=Field<CatRestArea>(cat,"restArea");
         Require(area.transform==cat.transform && area.Contains(start+Vector3.right*.799f) &&
             !area.Contains(start+Vector3.right*.801f),"cat rest exclusion 0.8 m");
-        Require(area.ShouldStartle(start+Vector3.right*.299f) && !area.ShouldStartle(start+Vector3.right*.301f),
-            "cat startle boundary 0.3 m");
+        float radius = integrated ? .8f : .3f;
+        Require(area.ShouldStartle(start+Vector3.right*(radius-.001f)) &&
+            !area.ShouldStartle(start+Vector3.right*(radius+.001f)), "normal startle boundary " + radius);
         var rings=area.GetComponentsInChildren<LineRenderer>().Where(l=>l.name.StartsWith("Rest radius")).ToArray();
         Require(rings.Length==4 && rings.All(l=>l.enabled && l.loop && Mathf.Abs(l.GetPosition(0).magnitude-.8f)<.001f),
             "game view sphere");
         Debug.Log("CAT_START "+start+" "+Field<object>(cat,"state"));
-        Shot("Room",new(2.85f,1.58f,.48f),start+Vector3.up*.25f);
+        Shot("Room",new(2.85f,eyeHeight,.48f),start+Vector3.up*.25f);
         Shot("Smirk",start+cat.transform.forward*1.14f+cat.transform.right*.8f+Vector3.up*.65f,start+Vector3.up*.22f);
         Shot("Treat",new(3.39f,1.35f,3.9f),packet.transform.position);
         if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -202,8 +213,7 @@ public static class HouseCatValidation
         {
             cat.transform.position=spot.ApproachPosition;
             cat.transform.LookAt(new Vector3(spot.PerchPosition.x,0,spot.PerchPosition.z));
-            typeof(CatRoaming).GetField("approachPosition",Private).SetValue(cat,spot.ApproachPosition);
-            typeof(CatRoaming).GetField("perchPosition",Private).SetValue(cat,spot.PerchPosition);
+            Call(cat,"SetClimbSpot",spot);
             Call(cat,"BeginMove",Enum.Parse(stateType,"JumpingUp"),spot.PerchPosition);
             began=Time.time;
             while(Time.time-began<1.45f) yield return null;
@@ -220,7 +230,7 @@ public static class HouseCatValidation
             player.enabled=false;
             player.transform.position=p;
             player.enabled=true;
-            view.position=p+Vector3.up*1.6f;
+            view.position=p+Vector3.up*eyeHeight;
             view.LookAt(target);
             Physics.SyncTransforms();
         }
@@ -257,7 +267,7 @@ public static class HouseCatValidation
         Require(!home.Held && !serving.gameObject.activeSelf,"return serving");
         Use(jarPosition,"츄르 꺼내기");
         cat.transform.position=new(1,0,2);
-        Aim(new(1,.03f,1.1f),body.transform.position+Vector3.up*.25f);
+        Aim(new(1,.03f,1.48f),body.transform.position+Vector3.up*.25f);
         Use(body.bounds.center,"츄르 주기");
         Require(cat.IsEatingTreat && home.Held==null,"eat and free hand");
         Use(body.bounds.center,"지금 잡기");
@@ -284,13 +294,13 @@ public static class HouseCatValidation
         Aim(new(3.47f,.03f,3.70f),jarPosition);
         Use(jarPosition,"츄르 꺼내기");
         cat.transform.position=new(1,0,2);
-        Aim(new(1,.03f,1.35f),cat.transform.position+Vector3.up*.24f);
+        Aim(new(1,.03f,1.48f),cat.transform.position+Vector3.up*.24f);
         Use(body.bounds.center,"츄르 주기");
         Use(body.bounds.center,"지금 잡기");
         began=Time.time;
         while(Time.time-began<.60f)yield return null;
         Shot("Caught",view.position,view.position+view.forward);
-        Require(Mathf.Abs(view.InverseTransformPoint(cat.transform.position).z-.51f)<.005f,
+        Require(Mathf.Abs(view.InverseTransformPoint(cat.transform.position).z-(integrated ? .43f : .51f))<.005f,
             "closer hold position");
         Require(!rings.Any(l=>l.gameObject.activeInHierarchy),"no debug sphere while held");
         var coat=Field<SkinnedMeshRenderer>(motion,"coat");
@@ -334,7 +344,7 @@ public static class HouseCatValidation
         Aim(new Vector3(.4f,.03f,.10f),door.bounds.center);
         Use(door.bounds.center,"열기");
         Require(home.Held && door.GetComponentInParent<HouseOpening>().IsOpen,"opening a door keeps fur in hand");
-        Aim(new(1.2f,.03f,3.1f),site.bounds.center);
+        Aim(site.bounds.center + new Vector3(.62f, -.03f, -.48f),site.bounds.center);
         Shot("Hand",view.position,view.position+view.forward);
         Use(site.bounds.center,"털 놓기");
         Require(home.HasEvidence && !home.Held && !home.CanGather,"evidence present and collection blocked");
@@ -351,16 +361,34 @@ public static class HouseCatValidation
         Use(binTarget,"털 버리기");
         Require(home.CanGather && !home.HasEvidence && !home.Held && bin.Count==count,"discard does not occupy trash slot");
         cat.transform.position=new(1,0,2);
-        Aim(new(1,.03f,1.35f),cat.transform.position+Vector3.up*.24f);
+        Aim(new(1,.03f,1.05f),body.bounds.center);
         Require(cat.TryAcceptTreat(),"can collect again");
+        Aim(new(1,.03f,1.48f),body.bounds.center);
         Use(body.bounds.center,"지금 잡기");
         Require(Field<int>(capture,"collectedFur")==0,"fresh attempt");
         Call(capture,"PresentCapture",5.01f);
         while(house.IntroActive)yield return null;
         Require(Field<object>(cat,"state").ToString()=="Fleeing", "no clicks causes flight");
+        if (integrated)
+        {
+            foreach (var chase in new[]{"Fleeing","JumpingUp","JumpingDown"})
+            {
+                cat.transform.position=new(1,chase=="Fleeing" ? 0 : .45f,2);
+                Call(cat,"EnterState",Enum.Parse(stateType,chase));
+                Aim(new(1,.03f,1.38f),body.bounds.center);
+                Require(!house.RefreshFocus() || !house.FocusPrompt.Contains("잡기"),chase+" beyond 0.6m");
+                Aim(new(1,.03f,1.42f),body.bounds.center);
+                Use(body.bounds.center,"지금 잡기");
+                Require(house.IntroActive && !Field<bool>(cat,"escaping"),chase+" captured within 0.6m");
+                Call(capture,"PresentCapture",5.01f);
+                while(house.IntroActive)yield return null;
+            }
+        }
         Time.timeScale=3;
         Aim(new(2.85f,.03f,.48f),cat.transform.position);
-        while(Field<bool>(cat,"escaping")) yield return null;
+        began=Time.time;
+        while(Field<bool>(cat,"escaping") && Time.time-began<22f) yield return null;
+        Require(!Field<bool>(cat,"escaping"),"finished chase "+Field<object>(cat,"state")+" "+cat.transform.position);
         Require(cat.transform.position.y>-.02f && cat.transform.position.z>-1.2f,"escape stays in house");
         cat.transform.SetPositionAndRotation(new Vector3(1,0,2),Quaternion.identity);
         Call(cat,"BeginMove",Enum.Parse(stateType,"Roaming"),new Vector3(1,0,3));
@@ -368,7 +396,19 @@ public static class HouseCatValidation
         Aim(new(1,.03f,1.44f),cat.transform.position);
         began=Time.time;
         while (Time.time-began<.25f) yield return null;
-        Require(!cat.IsRestingQuietly && Field<object>(cat,"state").ToString()=="Roaming","nearby player blocks rest only");
+        if (integrated)
+        {
+            Require(Field<object>(cat,"state").ToString()=="Angry", "normal 0.8 m startle even while stationary");
+            Aim(new(2.85f,.03f,.48f),cat.transform.position);
+            while (Field<object>(cat,"state").ToString()=="Angry") yield return null;
+            began=Time.time;
+            while(Field<bool>(cat,"escaping") && Time.time-began<22f) yield return null;
+            Require(!Field<bool>(cat,"escaping"),"finished startle "+Field<object>(cat,"state")+" "+cat.transform.position);
+            cat.transform.SetPositionAndRotation(new Vector3(1,0,2),Quaternion.identity);
+            Call(cat,"BeginMove",Enum.Parse(stateType,"Roaming"),new Vector3(1,0,3));
+            typeof(CatRoaming).GetField("nextRestTime",Private).SetValue(cat,Time.time);
+        }
+        else Require(!cat.IsRestingQuietly && Field<object>(cat,"state").ToString()=="Roaming","nearby player blocks rest only");
         var first=cat.transform.position;
         Aim(new(2.85f,.03f,.48f),first);
         yield return null;
@@ -386,25 +426,11 @@ public static class HouseCatValidation
         Require(Time.time-began>=1.95f && Vector3.Distance(first,cat.transform.position)>.05f &&
             cushion.position==seat.position && cushion.rotation==seat.rotation,
             $"second rest {cat.transform.position} after {Time.time-began:F2}s, fixed cushion");
-        float opening=Field<float>(cat,"captureWindowStart");
-        Require(opening >= 3.83f && opening <= 6.25f, "rest chooses a window");
-        began=Time.time;
-        bool ready=false;
         var close=cat.transform.position-cat.transform.forward*.45f;
         close.y=.03f;
-        Aim(close,cat.transform.position+Vector3.up*.2f);
-        while(Time.time-began<opening+.45f)
-        {
-            view.position=player.transform.position+Vector3.up*1.6f;
-            view.LookAt(body.bounds.center);
-            if(house.RefreshFocus() && house.FocusPrompt.Contains("지금 잡기"))
-            {
-                ready=house.TryInteract();
-                break;
-            }
-            yield return null;
-        }
-        Require(ready && house.IntroActive,"quiet rest window capture");
+        Aim(close,body.bounds.center);
+        Require(house.RefreshFocus() && house.FocusPrompt.Contains("지금 잡기") && house.TryInteract()
+            && house.IntroActive,"quiet rest immediate capture");
         Call(capture,"PresentCapture",5.01f);
         while(house.IntroActive) yield return null;
         Time.timeScale=3;

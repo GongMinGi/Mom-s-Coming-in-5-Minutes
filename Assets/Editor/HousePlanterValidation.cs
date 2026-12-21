@@ -24,8 +24,9 @@ public sealed class HousePlanterValidation
 
     public static void Run() => RunScene("Assets/Scenes/House_Cat_Planters.unity");
     public static void RunHouse() => RunScene("Assets/Scenes/House.unity");
+    public static void RunHouseGlue() => RunScene("Assets/Scenes/House.unity", true);
 
-    static void RunScene(string path)
+    static void RunScene(string path, bool glueShortcut = false)
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Batch mode only");
         CheckRules();
@@ -33,6 +34,13 @@ public sealed class HousePlanterValidation
         var source = Object.FindAnyObjectByType<BreakablePlanter>();
         Check(source && source.ShardCount == 9 && source.plantBody && source.looseSoil, "VaseGlue reference");
         EditorSceneManager.OpenScene(path);
+        SessionState.SetBool(Key+".Glue", glueShortcut);
+        if (glueShortcut)
+        {
+            var controller = new SerializedObject(Object.FindAnyObjectByType<PlanterRepairController>());
+            controller.FindProperty("startAtGlueStageForTesting").boolValue = true;
+            controller.ApplyModifiedPropertiesWithoutUndo();
+        }
         Debug.Log("PLANTER_VALIDATION " + path);
         SessionState.SetBool(Key, true);
         SessionState.SetFloat(Key + ".Start", (float)EditorApplication.timeSinceStartup);
@@ -74,6 +82,80 @@ public sealed class HousePlanterValidation
               !odds.TryRoll(TableMatch.MissingPot,out _), "unconfigured and endpoints");
     }
 
+    static IEnumerator PlayGlueShortcut()
+    {
+        var repair=Object.FindAnyObjectByType<HouseRepair>();
+        var glue=repair.GetComponent<PlanterGlueMinigame>();
+        while (!glue.IsRunning && Time.time<6) yield return null;
+        Check(glue.IsRunning && repair.Controller.State==PlanterRepairState.Gluing &&
+            repair.GetComponent<PlanterRepairAssembly>().SnappedCount==9 && repair.Controller.HasGlue &&
+            !repair.storage.glue.IsAvailable && !repair.movement.enabled, "start at glue stage");
+        repair.Controller.StartGlueStageForTesting();
+        yield return null;
+        Check(repair.Controller.State==PlanterRepairState.Gluing,"restart developer test");
+        repair.Controller.CancelRepair();
+        while(repair.Controller.IsActive) yield return null;
+        Check(repair.surface.OccupiedCount==0 && repair.movement.enabled && repair.cameraBrain.enabled &&
+            repair.Controller.HasGlue && glue.Outcome==PlanterGlueOutcome.Failed, "unglued collapse");
+        Check(PlanterGlueMinigame.ClassifyCoverage(.3f)==PlanterGlueOutcome.Failed &&
+            PlanterGlueMinigame.ClassifyCoverage(.30001f)==PlanterGlueOutcome.Glued, "30 percent threshold");
+        Debug.Log("HOUSE_GLUE_START_PASS");
+        var ctrl = repair.Controller;
+        var assembly = repair.GetComponent<PlanterRepairAssembly>();
+        var paint = repair.GetComponent<PlanterGluePaint>();
+        var cam = repair.house.viewCamera;
+        ctrl.StartGlueStageForTesting();
+        ctrl.AbortRepair();
+        yield return null;
+        Check(repair.surface.OccupiedCount==9 && ctrl.TryBeginRepair(repair.surface),
+            "start assembly before cancelling "+repair.surface.OccupiedCount);
+        var piece=assembly.Pieces[0];
+        piece.transform.position+=piece.TargetCenterWorld-piece.MeshCenterWorld;
+        Check(assembly.TrySnap(piece,cam.WorldToScreenPoint(piece.TargetCenterWorld),cam),"partial assembly");
+        ctrl.CancelRepair();
+        Check(ctrl.State==PlanterRepairState.Collapsing, "collapse partial assembly");
+        while (ctrl.IsActive) yield return null;
+        Check(ctrl.HasGlue && repair.surface.OccupiedCount==0 &&
+            repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic), "loose shards after Esc");
+        Debug.Log("HOUSE_ASSEMBLY_CANCEL_PASS");
+        foreach (float target in new[]{.05f,.42f})
+        {
+            ctrl.StartGlueStageForTesting();
+            while (!glue.IsRunning) yield return null;
+            var seams=(IList)typeof(PlanterGluePaint).GetField("samples",System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).GetValue(paint);
+            var pos = seams[0].GetType().GetField("position");
+            for (int turn=0; turn<6 && paint.Coverage01<target; turn++)
+            {
+                assembly.RotateAssembly(new Vector2(turn==0?0:60,turn==0?60:0),cam);
+                for(int i=0;i<seams.Count && paint.Coverage01<target;i+=4)
+                {
+                    var world=assembly.AssemblyRoot.TransformPoint((Vector3)pos.GetValue(seams[i]));
+                    paint.BreakStroke();
+                    paint.Paint(cam.WorldToScreenPoint(world),.026f);
+                }
+            }
+            float applied = paint.Coverage01;
+            Check(applied>=target && applied<target+.15f, "test paint coverage");
+            ctrl.CancelRepair();
+            while(ctrl.IsActive) yield return null;
+            bool shouldBreak=target<.3f;
+            Check(glue.StoppedEarly && !glue.RanOutOfGlue && !ctrl.HasGlue &&
+                repair.house.planters.Hero.IsBroken==shouldBreak && Mathf.Approximately(glue.FinalCoverage01,applied),
+                "stop with partial glue "+applied);
+            Debug.Log("HOUSE_GLUE_CANCEL_PASS "+applied+" "+glue.Outcome);
+        }
+
+        var settings = new SerializedObject(glue);
+        settings.FindProperty("timeLimit").floatValue=.25f;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        ctrl.StartGlueStageForTesting();
+        while(ctrl.IsActive) yield return null;
+        Check(glue.RanOutOfGlue && !glue.StoppedEarly && !ctrl.HasGlue && repair.house.planters.Hero.IsBroken &&
+            repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic), "timeout collapse");
+        Debug.Log("HOUSE_GLUE_TIMEOUT_PASS");
+    }
+
     void Tick()
     {
         if (!SessionState.GetBool(Key, false)) return;
@@ -83,7 +165,7 @@ public sealed class HousePlanterValidation
                 throw new TimeoutException("Planter check timeout");
             if (!EditorApplication.isPlaying || Time.time < .1f || frame == Time.frameCount) return;
             frame = Time.frameCount;
-            test ??= Play();
+            test ??= SessionState.GetBool(Key+".Glue",false) ? PlayGlueShortcut() : Play();
             if (test.MoveNext()) return;
             SessionState.SetBool(Key,false);
             Debug.Log("HOUSE_PLANTERS_PASS");
@@ -159,7 +241,7 @@ public sealed class HousePlanterValidation
         foreach (int i in slots)
         {
             Check(house.ResolveFocus(Side(i,.13f)) && house.FocusPrompt.Contains("화분 들기"), "body slot "+i);
-            var eye = Pos(i)+new Vector3(.82f,1.55f,0);
+            var eye = Pos(i)+new Vector3(.82f,house.gameObject.scene.name=="House" ? 1f : 1.55f,0);
             Check(house.ResolveFocus(new Ray(eye, Pos(i)+Vector3.up*.2f-eye)), "standing reach "+i);
         }
         Check(!house.ResolveFocus(new Ray(Pos(planted)+Vector3.up*4,Vector3.down)), "range");

@@ -87,11 +87,9 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0f)] private float restIntervalSeconds = 30f;
         [SerializeField, Min(0f)] private float lyingBodyHeight = 0.24f;
         [SerializeField, Min(0.1f)] private float restPrivacyRadius = 1.4f;
-        [SerializeField, Min(0.05f)] private float captureWindowSeconds = 0.32f;
 
         private float nextRestTime;
         private bool resumeFurniture;
-        private float captureWindowStart;
         private Vector3 standingPosition;
         private Quaternion standingRotation;
         private Vector3 standingScale;
@@ -140,6 +138,7 @@ namespace MomsComing.CatAI
         private int groundLegsBeforeClimb;
         private CatClimbSpot climbTarget;
         private CatClimbSpot lastClimbed;
+        private bool landSideways;
 
         #endregion
 
@@ -154,18 +153,15 @@ namespace MomsComing.CatAI
         /// </summary>
         public bool IsRestingOnGuard => state == State.LyingDown && alert != null && alert.IsWary == true;
 
-        /// <summary>
-        /// 츄르를 먹기 시작한 뒤 휴식과 무관하게 잡을 수 있는지 반환하는 프로퍼티
-        /// </summary>
-        public bool HasTreatOpening => CanAttemptGrab == true && state != State.JumpingUp && state != State.JumpingDown
-            && (IsEatingTreat == true || Time.time < treatEffectUntil);
+        private bool IsJumping => state == State.JumpingUp || state == State.JumpingDown;
+        private bool IsChaseTarget => state == State.Fleeing || IsJumping;
+        internal bool AllowsCloseApproach => state == State.LyingDown || IsEatingTreat ||
+            (capture && capture.IsHoldingTreat) || Time.time < treatEffectUntil;
 
-        /// <summary>
-        /// 츄르 효과나 휴식 중 짧은 기회로 잡기가 가능한지 반환하는 프로퍼티
-        /// </summary>
-        public bool CanBeCaught => HasTreatOpening == true
-            || (IsRestingQuietly == true && stateTime >= captureWindowStart
-                && stateTime < captureWindowStart + captureWindowSeconds);
+        public bool HasTreatOpening => CanAttemptGrab && !escaping && !IsJumping &&
+            (IsEatingTreat || Time.time < treatEffectUntil);
+
+        public bool CanBeCaught => CanAttemptGrab && (IsChaseTarget || IsRestingQuietly || HasTreatOpening);
 
         /// <summary>
         /// 고양이가 츄르를 먹고 있는지 반환하는 프로퍼티
@@ -175,7 +171,7 @@ namespace MomsComing.CatAI
         /// <summary>
         /// 바닥에서 간식을 받아먹을 수 있는 상태인지 반환하는 프로퍼티
         /// </summary>
-        public bool CanAcceptTreat => CanAttemptGrab == true && IsEatingTreat == false
+        public bool CanAcceptTreat => CanAttemptGrab && !escaping && !IsEatingTreat
             && state != State.JumpingUp && state != State.JumpingDown && state != State.Perching
             && (state != State.Watching || watchingOnPerch == false);
 
@@ -197,8 +193,8 @@ namespace MomsComing.CatAI
         /// 고양이가 잡기 시도에 반응할 수 있는 상태인지 반환하는 프로퍼티
         /// </summary>
         public bool CanAttemptGrab => isActiveAndEnabled == true && alert != null && alert.HasPlayer == true
-            && escaping == false && angerPending == false && state != State.Angry && state != State.Captured
-            && (!restArea || !restArea.ShouldStartle(alert.PlayerPosition));
+            && (IsChaseTarget || (!escaping && !angerPending && state != State.Angry && state != State.Captured
+                && (!restArea || !restArea.ShouldStartle(alert.PlayerPosition))));
 
         /// <summary>
         /// 가까이에서 빗나간 잡기 시도에 놀라 분노하거나 착지 직후 반응하게 하는 메서드
@@ -222,7 +218,11 @@ namespace MomsComing.CatAI
             {
                 return false;
             }
-            captureOrigin = transform.position;
+            // If no safe release point can be found, never restore a mid-air pose.
+            captureOrigin = IsJumping ? approachPosition : transform.position;
+            escaping = false;
+            angerPending = false;
+            climbTarget = null;
             captureFacing = transform.rotation;
             escapeFromPerch = state == State.Perching || (state == State.Watching && watchingOnPerch == true);
             EnterState(State.Captured);
@@ -345,6 +345,7 @@ namespace MomsComing.CatAI
                 escapeTime += Time.deltaTime;
             }
             AdvanceState(Time.deltaTime);
+            if (messImpact) messImpact.CheckTable(previous, transform.position);
             if ((escaping == true || wasEscaping == true) && messImpact != null)
             {
                 messImpact.PushAlong(previous, transform.position);
@@ -362,7 +363,7 @@ namespace MomsComing.CatAI
             }
 
             // Proximity also counts when the player is standing still or sneaking.
-            if (restArea && restArea.ShouldStartle(alert.PlayerPosition)) alert.Startle();
+            if (restArea && !IsJumping && restArea.ShouldStartle(alert.PlayerPosition)) alert.Startle();
             if (alert.IsAngry == true)
             {
                 angerPending = true;
@@ -640,8 +641,6 @@ namespace MomsComing.CatAI
                 BeginNextWalk();
                 return;
             }
-            // 누울 때 한 번만 정해 프레임마다 포획 확률이 달라지지 않게 함
-            captureWindowStart = Random.Range(0.48f, 0.78f) * lyingRestSeconds;
             EnterState(State.LyingDown);
         }
 
@@ -719,9 +718,15 @@ namespace MomsComing.CatAI
             }
 
             // 한 번 방문할 때는 같은 가구의 도약 및 착지 지점을 왕복함
-            approachPosition = selected.ApproachPosition;
-            perchPosition = selected.PerchPosition;
+            SetClimbSpot(selected);
             BeginMove(State.ApproachingFurniture, approachPosition);
+        }
+
+        private void SetClimbSpot(CatClimbSpot spot)
+        {
+            approachPosition = spot.ApproachPosition;
+            perchPosition = spot.PerchPosition;
+            landSideways = spot.landSideways;
         }
 
         /// <summary>
@@ -918,6 +923,13 @@ namespace MomsComing.CatAI
             {
                 BeginMove(State.JumpingDown, landing);
             }
+            else if (restArea && stateTime >= perchRestSeconds &&
+                (!alert.HasPlayer || Vector3.ProjectOnPlane(approachPosition - alert.PlayerPosition, Vector3.up).sqrMagnitude > .8f * .8f))
+            {
+                // A narrow shelf may overlap the clearance sphere in every direction.
+                // Retrace its authored jump if the player is clear of the takeoff spot.
+                BeginMove(State.JumpingDown, approachPosition);
+            }
         }
 
         /// <summary>
@@ -995,8 +1007,7 @@ namespace MomsComing.CatAI
                 if (reached.IsAvailable() == true
                     && IsJumpClear(gameObject.scene.GetPhysicsScene(), transform.position, reached.PerchPosition) == true)
                 {
-                    approachPosition = reached.ApproachPosition;
-                    perchPosition = reached.PerchPosition;
+                    SetClimbSpot(reached);
                     lastClimbed = reached;
                     groundLegsBeforeClimb = Random.Range(2, 4);
                     BeginMove(State.JumpingUp, perchPosition);
@@ -1268,7 +1279,11 @@ namespace MomsComing.CatAI
         private bool Jump(float deltaTime)
         {
             // 반대쪽을 보고 있다면 발을 떼기 전에 먼저 도약 방향으로 몸을 돌림
-            if (TurnTowards(destination - jumpOrigin, deltaTime) == false && (!escaping || restArea))
+            Vector3 direction = destination - jumpOrigin;
+            float clipTime = stateTime * (escaping ? 1.4f : 1f);
+            if (motion && landSideways && state == State.JumpingUp && clipTime > 10f / 30f)
+                TurnTowards(Vector3.Cross(Vector3.up, direction), deltaTime);
+            else if (!TurnTowards(direction, deltaTime) && (!escaping || restArea))
             {
                 stateTime = 0f;
                 return false;
@@ -1276,7 +1291,6 @@ namespace MomsComing.CatAI
             if (motion)
             {
                 bool up = state == State.JumpingUp;
-                float clipTime = stateTime * (escaping ? 1.4f : 1f);
                 motion.Jump(up, clipTime);
                 float flight = Mathf.InverseLerp(10f / 30f, up ? 23f / 30f : 21f / 30f, clipTime);
                 transform.position = JumpPosition(jumpOrigin, destination, flight);
@@ -1299,7 +1313,9 @@ namespace MomsComing.CatAI
         {
             Vector3 position = Vector3.Lerp(origin, target, progress);
             // 출발과 착지 시점에는 추가 높이가 0이 됨
-            position.y += 4f * jumpArcHeight * progress * (1f - progress);
+            // Lift paws above the near edge of tall furniture before crossing it.
+            float arc = Mathf.Max(jumpArcHeight, Mathf.Abs(target.y - origin.y) * .50f);
+            position.y += 4f * arc * progress * (1f - progress);
             return position;
         }
 

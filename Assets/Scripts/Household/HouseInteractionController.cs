@@ -185,7 +185,7 @@ namespace Home
             var collider = hit.collider;
             if (Repair && (!HeldTransform || Repair.Held))
             {
-                var prompt = Repair.Focus(collider);
+                var prompt = Repair.Focus(hit);
                 if (prompt != null) return Select(Action.Repair, prompt);
                 if (collider == Repair.storage.glue.pickupCollider) return FocusResult.Ignore;
             }

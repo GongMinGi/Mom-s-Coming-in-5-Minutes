@@ -11,6 +11,9 @@ namespace Home
         public HouseStorage storage;
         public PlanterPlacementSurface surface;
         public Collider tabletop;
+        public Collider sofa;
+        public PlanterPlacementSurface underSofa;
+        public Collider sofaAccess;
         public Behaviour cameraBrain;
         public FirstPersonController movement;
         public StarterAssetsInputs inputs;
@@ -18,12 +21,13 @@ namespace Home
         public PlanterRepairController Controller => surface.repairController;
         public bool CanStart { get; private set; }
         public string Hint => CanStart ? $"[Enter] 화분 조립  {surface.OccupiedCount} / {surface.Capacity}   ·   {GlueStatus}" :
-            Held ? "거실 원형 탁자에 조각 놓기" : Controller.HasGlue ? GlueStatus : null;
+            Held ? (underSofa ? "원형 탁자에 놓거나 소파 밑에 숨기기" : "거실 원형 탁자에 조각 놓기") : Controller.HasGlue ? GlueStatus : null;
         string GlueStatus => Controller.HasGlue ? "본드 보유" : "본드 없음";
 
         PlanterShardInteractable focused;
         BreakablePlanter batch;
-        bool takeGlue, place;
+        bool takeGlue;
+        PlanterPlacementSurface destination;
         bool wasMoving, wasTracking, wasLocked, wasLooking, wasVisible;
         CursorLockMode previousLock;
 
@@ -35,6 +39,21 @@ namespace Home
             if (Held) Held.ResetInteractionState();
             foreach (var shard in surface.GetStoredShards()) shard.ResetInteractionState();
             surface.ClearOccupancy();
+            if (underSofa)
+            {
+                foreach (var shard in underSofa.GetStoredShards()) shard.ResetInteractionState();
+                underSofa.ClearOccupancy();
+                if (underSofa.Capacity == 0)
+                {
+                    underSofa.slots = new Transform[surface.Capacity];
+                    for (int i = 0; i < surface.Capacity; i++)
+                    {
+                        var slot = new GameObject($"Hidden shard {i + 1}").transform;
+                        slot.SetParent(underSofa.transform, false);
+                        underSofa.slots[i] = slot;
+                    }
+                }
+            }
             Held = null;
             batch = null;
             ClearFocus();
@@ -43,12 +62,14 @@ namespace Home
 
         internal void ClearFocus()
         {
-            CanStart = takeGlue = place = false;
+            CanStart = takeGlue = false;
+            destination = null;
             focused = null;
         }
 
-        internal string Focus(Collider hit)
+        internal string Focus(RaycastHit ray)
         {
+            var hit = ray.collider;
             if (Controller.IsActive) return null;
             if (hit == storage.glue.pickupCollider)
             {
@@ -60,14 +81,31 @@ namespace Home
             bool onTable = hit == tabletop || (shard && shard.PlacedSurface == surface);
             if (Held)
             {
-                place = onTable && !house.planters.At(0) && surface.CanPlace(Held);
-                return place ? "[E] 화분 조각 놓기" : null;
+                if (underSofa && (hit == sofaAccess || hit.gameObject == sofa.gameObject ||
+                    (shard && shard.PlacedSurface == underSofa)) && underSofa.CanPlace(Held))
+                {
+                    destination = underSofa;
+                    return "[E] 소파 밑에 화분 조각 숨기기";
+                }
+                if (onTable && !house.planters.At(0) && surface.CanPlace(Held) &&
+                    (surface.OccupiedCount == 0 || Held.planter == batch))
+                {
+                    destination = surface;
+                    return "[E] 화분 조각 놓기";
+                }
+                return null;
+            }
+
+            if (underSofa && hit == sofaAccess)
+            {
+                focused = underSofa.TryGetRetrievable(ray.point);
+                return focused ? "[E] 소파 밑 화분 조각 꺼내기" : null;
             }
 
             CanStart = onTable && surface.CanRepair && batch && !house.planters.At(0);
             if (shard && shard.CanPickUp && shard.planter.transform.IsChildOf(house.planters.transform))
             {
-                if (house.planters.At(0)) return "먼저 거실 탁자의 화분을 옮기세요";
+                if (!underSofa && house.planters.At(0)) return "먼저 거실 탁자의 화분을 옮기세요";
                 if (surface.OccupiedCount > 0 && shard.planter != batch) return "탁자에 다른 화분의 조각이 있습니다";
                 focused = shard;
                 return "[E] 화분 조각 줍기";
@@ -78,11 +116,13 @@ namespace Home
         internal bool Use()
         {
             if (takeGlue) return storage.CanCollect && storage.glue.TryCollect();
-            if (place && Held && surface.CanPlace(Held))
+            if (destination && Held && destination.CanPlace(Held))
             {
-                RestOnTable(Held);
-                if (!surface.Store(Held)) return false;
-                batch = Held.planter;
+                float fit = RestShard(Held, destination);
+                if (!destination.Store(Held)) return false;
+                // Carry and reset restore the original scale before any other use.
+                if (fit < 1f) Held.transform.localScale *= fit;
+                if (destination == surface) batch = Held.planter;
                 Held = null;
                 return true;
             }
@@ -96,9 +136,9 @@ namespace Home
             return TryStart();
         }
 
-        void RestOnTable(PlanterShardInteractable shard)
+        float RestShard(PlanterShardInteractable shard, PlanterPlacementSurface target)
         {
-            var slot = surface.GetSlot(shard);
+            var slot = target.GetSlot(shard);
             var pose = shard.planter.GetOriginalShardPose(shard.shardIndex);
             var outward = Vector3.ProjectOnPlane(pose.position, Vector3.up);
             // The base occupies the centre. Lay the four rim and four wall pieces
@@ -109,13 +149,87 @@ namespace Home
                 radial * Quaternion.Euler(90, 90, 0) * Quaternion.Inverse(Quaternion.LookRotation(outward));
             rotation *= pose.rotation;
             var mesh = shard.GetComponent<MeshFilter>().sharedMesh;
-            float bottom = float.PositiveInfinity;
-            foreach (var vertex in mesh.vertices)
-                bottom = Mathf.Min(bottom, (rotation * Vector3.Scale(vertex, shard.OriginalWorldScale)).y);
-            var center = tabletop.bounds.center;
-            if (!isBase) center += radial * Vector3.forward * .35f;
-            center.y = tabletop.bounds.max.y + .002f - bottom;
+            var vertices = mesh.vertices;
+            for (int i=0; i<vertices.Length; i++) vertices[i] = Vector3.Scale(vertices[i], shard.OriginalWorldScale);
+            if (target == underSofa && !isBase)
+            {
+                // The varying rim and uneven fracture edges shift the flattest face
+                // away from the centre of each piece. Fit that face against the floor.
+                rotation = FlatRotation(vertices, Quaternion.Inverse(radial) * rotation);
+            }
+            var bounds = new Bounds(rotation * vertices[0], Vector3.zero);
+            foreach (var vertex in vertices) bounds.Encapsulate(rotation * vertex);
+            Vector3 center;
+            float fit = 1f;
+            if (target == underSofa)
+            {
+                // Lay the eight side pieces in two rows and the wide base in the middle.
+                int column = shard.shardIndex / 2;
+                float along = column < 2 ? column - 2 : column - 1;
+                center = underSofa.transform.position;
+                if (!isBase) center += new Vector3((shard.shardIndex % 2 == 0 ? -.18f : .18f), 0, along * .405f);
+                float clearance = sofa.bounds.min.y - center.y - .004f;
+                fit = Mathf.Min(1f, clearance / bounds.size.y, .35f / bounds.size.x, .40f / bounds.size.z);
+                center -= Vector3.ProjectOnPlane(bounds.center, Vector3.up) * fit;
+            }
+            else
+            {
+                center = tabletop.bounds.center;
+                if (!isBase) center += radial * Vector3.forward * .35f;
+                center.y = tabletop.bounds.max.y;
+            }
+            center.y += .002f - bounds.min.y * fit;
             slot.SetPositionAndRotation(center, rotation);
+            return fit;
+        }
+
+        static Quaternion FlatRotation(Vector3[] vertices, Quaternion seed)
+        {
+            Quaternion best = seed;
+            float height = float.PositiveInfinity;
+            for (int pitch = -24; pitch <= 24; pitch += 4)
+            for (int roll = -24; roll <= 24; roll += 4)
+            {
+                var rotation = Quaternion.Euler(pitch, 0, roll) * seed;
+                var up = Quaternion.Inverse(rotation) * Vector3.up;
+                float min = float.PositiveInfinity, max = float.NegativeInfinity;
+                foreach (var v in vertices)
+                {
+                    float y = Vector3.Dot(v, up);
+                    min = Mathf.Min(min, y);
+                    max = Mathf.Max(max, y);
+                    if (max - min >= height) break;
+                }
+                if (max - min >= height) continue;
+                height = max - min;
+                best = rotation;
+            }
+            return best;
+        }
+
+        // Use the real round so cancelling and completing the test return to playable House items.
+        internal bool PrepareGlueTest()
+        {
+            if (!house || !house.planters || !surface || !storage || !storage.glue ||
+                (house.IntroActive && !Controller.IsActive)) return false;
+            var pots = house.planters;
+            if (!pots.Hero || pots.Hero.IsBroken || !pots.Hero.IsReleased || Held || pots.Held)
+                pots.RestartRound();
+
+            var hero = pots.Hero;
+            hero.Fracture(hero.transform.position, hero.releaseVelocity);
+            hero.spill.Clear();
+            foreach (var body in hero.ceramicShards)
+            {
+                var piece = body.GetComponent<PlanterShardInteractable>();
+                if (!surface.CanPlace(piece)) return false;
+                RestShard(piece, surface);
+                if (!surface.Store(piece)) return false;
+            }
+            batch = hero;
+            if (!Controller.HasGlue && !storage.glue.TryCollect()) return false;
+            CanStart = true;
+            return TryStart();
         }
 
         public bool TryStart()

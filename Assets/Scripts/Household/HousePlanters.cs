@@ -204,6 +204,17 @@ namespace Home
             RefreshTargets();
         }
 
+        internal void KnockOffTable()
+        {
+            var shell = At(0);
+            if (!shell || shell.IsReleased) return;
+            shell.Release();
+            RefreshTargets();
+            // A second repair needs a new bottle in the same cupboard.
+            if (repair && !repair.Controller.HasGlue && !repair.storage.glue.IsAvailable)
+                repair.storage.glue.ResetPickup();
+        }
+
         // For a future incident trigger. No player input drops the pot.
         public bool TryFracture(int index)
         {

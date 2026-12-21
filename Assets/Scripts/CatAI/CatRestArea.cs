@@ -12,6 +12,9 @@ namespace MomsComing.CatAI
         [SerializeField] bool showRadius = true;
         [SerializeField, Min(0f)] float startleRadius = .3f;
 
+        [SerializeField, Min(0f)] float quietStartleRadius = .3f;
+        float ActiveRadius => owner && owner.AllowsCloseApproach ? quietStartleRadius : startleRadius;
+
         const int Sides = 80;
         static readonly Color Danger = new Color(1f, .32f, .09f);
         CatRoaming owner;
@@ -34,7 +37,7 @@ namespace MomsComing.CatAI
         }
 
         public bool Contains(Vector3 position) => Within(position, owner.RestPrivacyRadius);
-        public bool ShouldStartle(Vector3 position) => Within(position, startleRadius);
+        public bool ShouldStartle(Vector3 position) => Within(position, ActiveRadius);
 
         void OnDrawGizmos()
         {
@@ -87,9 +90,9 @@ namespace MomsComing.CatAI
             // Keep the sphere stationary around its axis when the cat turns.
             wire.rotation = Quaternion.identity;
             if (Mathf.Approximately(drawnOuter, owner.RestPrivacyRadius) &&
-                Mathf.Approximately(drawnInner, startleRadius)) return;
+                Mathf.Approximately(drawnInner, ActiveRadius)) return;
             drawnOuter = owner.RestPrivacyRadius;
-            drawnInner = startleRadius;
+            drawnInner = ActiveRadius;
             for (int i = 0; i < Sides; ++i)
             {
                 float angle = i * (2f * Mathf.PI / Sides);
