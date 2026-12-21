@@ -10,6 +10,17 @@ namespace MomsComing.PlanterPrototype
         [Tooltip("Each index matches PlanterShardInteractable.shardIndex. Positions are shard pivot positions, not surface contact points.")]
         public Transform[] slots = new Transform[0];
 
+        [Header("Repair")]
+        public bool allowRepair;
+        public PlanterRepairController repairController;
+        public bool CanRepair => allowRepair && OccupiedCount > 0;
+        /// <summary>현재 슬롯에 배치된 조각의 복사 목록을 반환한다.</summary>
+        public System.Collections.Generic.List<PlanterShardInteractable> GetStoredShards()
+        {
+            EnsureOccupants(); var result=new System.Collections.Generic.List<PlanterShardInteractable>();
+            foreach(var shard in occupants) if(shard) result.Add(shard);
+            return result;
+        }
         public int Capacity => slots == null ? 0 : slots.Length;
         public int OccupiedCount
         {

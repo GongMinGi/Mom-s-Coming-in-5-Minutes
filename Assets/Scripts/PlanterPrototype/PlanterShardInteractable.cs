@@ -14,12 +14,16 @@ namespace MomsComing.PlanterPrototype
         public Vector3 OriginalWorldScale { get { Initialize(); return originalWorldScale; } }
         public bool IsHeld { get; private set; }
         public PlanterPlacementSurface PlacedSurface { get; private set; }
-        public bool CanPickUp => planter != null && planter.IsBroken && !IsHeld && isActiveAndEnabled;
+        public bool IsInRepair { get; private set; }
+        public bool CanPickUp => !IsInRepair && planter != null && planter.IsBroken && !IsHeld && isActiveAndEnabled;
 
         private Rigidbody body;
         private Collider[] colliders;
         private Renderer[] renderers;
         private Vector3 originalWorldScale;
+        private PhysicsMaterial[] originalPhysicsMaterials;
+        private RigidbodyInterpolation originalInterpolation;
+        private CollisionDetectionMode originalCollisionDetection;
         private bool initialized;
 
         private void Awake() => Initialize();
@@ -32,6 +36,11 @@ namespace MomsComing.PlanterPrototype
             colliders = GetComponentsInChildren<Collider>(true);
             renderers = GetComponentsInChildren<Renderer>(true);
             originalWorldScale = transform.lossyScale;
+            originalPhysicsMaterials = new PhysicsMaterial[colliders.Length];
+            for (int i = 0; i < colliders.Length; i++)
+                originalPhysicsMaterials[i] = colliders[i].sharedMaterial;
+            originalInterpolation = body.interpolation;
+            originalCollisionDetection = body.collisionDetectionMode;
         }
 
         public Bounds WorldBounds
@@ -54,6 +63,7 @@ namespace MomsComing.PlanterPrototype
         internal void Carry(Transform cameraTransform, Vector3 position, Vector3 eulerAngles, float displaySize)
         {
             Initialize();
+            RestoreRepairPhysics();
             MeshFilter filter = GetComponent<MeshFilter>();
             Vector3 size = filter != null ? Vector3.Scale(filter.sharedMesh.bounds.size, originalWorldScale) : WorldBounds.size;
             float largestDimension = Mathf.Max(size.x, size.y, size.z);
@@ -72,28 +82,73 @@ namespace MomsComing.PlanterPrototype
         internal void Place(PlanterPlacementSurface surface, Transform slot)
         {
             Initialize();
+            RestoreRepairPhysics();
             Freeze();
             SetColliders(false);
             transform.SetParent(slot, true);
             transform.SetPositionAndRotation(slot.position, slot.rotation);
             SetWorldScale(originalWorldScale);
             IsHeld = false;
+            IsInRepair = false;
             PlacedSurface = surface;
             body.detectCollisions = true;
             SetColliders(true);
             Physics.SyncTransforms();
         }
 
+        /// <summary>수리 중 물리 충돌을 차단하고 슬롯을 해제한다.</summary>
+        public void EnterRepair(Transform parent)
+        {
+            Initialize(); RestoreRepairPhysics(); ReleaseSlot(); Freeze(); IsHeld=false; IsInRepair=true;
+            SetColliders(false); body.detectCollisions=false;
+            transform.SetParent(parent,true); SetWorldScale(originalWorldScale);
+        }
+        /// <summary>수리 실패 조각을 다시 물리 상태로 복구한다.</summary>
+        public void ReleaseFromRepair(Vector3 velocity)
+        {
+            Initialize(); RestoreRepairPhysics(); ReleaseSlot();
+            transform.SetParent(planter != null ? planter.debrisRoot : null,true); IsInRepair=false; IsHeld=false;
+            SetWorldScale(originalWorldScale); SetColliders(true); body.detectCollisions=true;
+            body.isKinematic=false; body.useGravity=true;
+            body.interpolation=originalInterpolation;
+            body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+            body.linearVelocity=velocity; body.angularVelocity=Vector3.zero; body.WakeUp();
+        }
+
+        /// <summary>Temporarily remove table friction while a failed assembly slides off.</summary>
+        public void ApplyRepairSlideMaterial(PhysicsMaterial material)
+        {
+            Initialize();
+            foreach (Collider part in colliders)
+                if (part != null) part.sharedMaterial = material;
+        }
+
+        public void RestoreRepairPhysics()
+        {
+            Initialize();
+            for (int i = 0; i < colliders.Length; i++)
+                if (colliders[i] != null) colliders[i].sharedMaterial = originalPhysicsMaterials[i];
+        }
+        /// <summary>수리 취소 시 원래 인덱스 슬롯으로 돌아간다.</summary>
+        public bool ReturnToSurface(PlanterPlacementSurface surface)
+        {
+            if(surface == null || !surface.Store(this)) return false;
+            IsInRepair=false; return true;
+        }
         internal void ResetInteractionState()
         {
             Initialize();
+            RestoreRepairPhysics();
             ReleaseSlot();
+            IsInRepair = false;
             // Detach from the hand/slot before the planter restores its saved assembly pose.
             if (planter != null && planter.debrisRoot != null)
                 transform.SetParent(planter.debrisRoot, true);
             SetWorldScale(originalWorldScale);
             IsHeld = false;
             Freeze();
+            body.interpolation = originalInterpolation;
+            body.collisionDetectionMode = originalCollisionDetection;
             body.detectCollisions = true;
             SetColliders(false);
         }
@@ -114,6 +169,7 @@ namespace MomsComing.PlanterPrototype
             body.isKinematic = true;
             body.useGravity = false;
             body.interpolation = RigidbodyInterpolation.None;
+            body.collisionDetectionMode = CollisionDetectionMode.Discrete;
         }
 
         private void SetColliders(bool value)
