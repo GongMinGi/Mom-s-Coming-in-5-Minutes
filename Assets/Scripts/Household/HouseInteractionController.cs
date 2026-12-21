@@ -41,6 +41,7 @@ namespace Home
         [SerializeField, Min(.05f)] float broomSize = .38f;
         public Hanger[] hangers;
         public bool HoldingDustpan { get; private set; }
+        protected override Transform OtherHand => HoldingDustpan ? broom.transform : null;
         public HouseholdItemId HeldGarment => garment?.id ?? HouseholdItemId.None;
         protected override Transform HeldTransform => HoldingDustpan ? dustpan.transform :
             garment != null ? garment.source : planters && planters.Held ? planters.Held :
