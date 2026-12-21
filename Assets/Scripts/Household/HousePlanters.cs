@@ -64,6 +64,7 @@ namespace Home
 
         // Slot zero is the original table position. Positions 1..6 belong to the balcony.
         public BreakablePlanter At(int index) => slots[index].pot?.shell;
+        internal Collider LeavesAt(int index) => slots[index].leaves;
         public Ceramic? CeramicAt(int index) => slots[index].pot?.kind;
         public Foliage PlantAt(int index) => slots[index].pot?.plant?.kind ?? Foliage.None;
 

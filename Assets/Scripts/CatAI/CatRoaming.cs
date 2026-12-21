@@ -122,6 +122,7 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0.1f)] private float fleeAcceleration = 18f;
         [SerializeField, Min(1f)] private float fleeTurnSpeed = 600f;
         [SerializeField, Min(0.1f)] private float safeDistance = 4.8f;
+        [SerializeField] private CatClimbSpot escapeTable;
 
         [SerializeField, Min(0.1f)] private float watchSpeed = 0.75f;
         [SerializeField, Min(0f)] private float minimumFleeSeconds = 7f;
@@ -138,6 +139,8 @@ namespace MomsComing.CatAI
         private int groundLegsBeforeClimb;
         private CatClimbSpot climbTarget;
         private CatClimbSpot lastClimbed;
+        private const float JumpRadius = 0.23f;
+        private readonly RaycastHit[] jumpHits = new RaycastHit[8];
         private bool landSideways;
 
         #endregion
@@ -725,8 +728,23 @@ namespace MomsComing.CatAI
         private void SetClimbSpot(CatClimbSpot spot)
         {
             approachPosition = spot.ApproachPosition;
-            perchPosition = spot.PerchPosition;
+            perchPosition = LandingFor(spot);
             landSideways = spot.landSideways;
+        }
+
+        private Vector3 LandingFor(CatClimbSpot spot)
+        {
+            return spot == escapeTable && messImpact
+                ? messImpact.TableLanding(spot.PerchPosition, JumpRadius)
+                : spot.PerchPosition;
+        }
+
+        private bool CanJumpTo(CatClimbSpot spot, Vector3 origin)
+        {
+            bool knocksPot = spot == escapeTable && messImpact;
+            Collider pot = knocksPot ? messImpact.KnockableTablePot : null;
+            Collider plant = knocksPot ? messImpact.KnockableTablePlant : null;
+            return IsJumpClear(gameObject.scene.GetPhysicsScene(), origin, LandingFor(spot), pot, plant);
         }
 
         /// <summary>
@@ -935,7 +953,8 @@ namespace MomsComing.CatAI
         /// <summary>
         /// 실제 도약 곡선을 따라 고양이 몸통이 닿을 장애물이 있는지 확인하는 메서드
         /// </summary>
-        private bool IsJumpClear(PhysicsScene physicsScene, Vector3 origin, Vector3 landing)
+        private bool IsJumpClear(PhysicsScene physicsScene, Vector3 origin, Vector3 landing,
+            Collider movablePot = null, Collider movablePlant = null)
         {
             Vector3 bodyOffset = Vector3.up * 0.3f;
             int solidLayers = Physics.DefaultRaycastLayers;
@@ -948,10 +967,16 @@ namespace MomsComing.CatAI
             {
                 Vector3 next = JumpPosition(origin, landing, step / 8f) + bodyOffset;
                 Vector3 segment = next - previous;
-                if (physicsScene.SphereCast(previous, 0.23f, segment.normalized, out RaycastHit hit,
+                if (physicsScene.SphereCast(previous, JumpRadius, segment.normalized, out RaycastHit hit,
                     segment.magnitude, solidLayers, QueryTriggerInteraction.Ignore) == true)
                 {
-                    return false;
+                    if (!movablePot || (hit.collider != movablePot && hit.collider != movablePlant)) return false;
+                    // 화분과 심긴 식물 뒤에 있는 벽이나 플레이어까지 무시하지 않도록 같은 구간을 전부 확인한다.
+                    int count = physicsScene.SphereCast(previous, JumpRadius, segment.normalized, jumpHits,
+                        segment.magnitude, solidLayers, QueryTriggerInteraction.Ignore);
+                    if (count == jumpHits.Length) return false;
+                    for (int i = 0; i < count; i++)
+                        if (jumpHits[i].collider != movablePot && jumpHits[i].collider != movablePlant) return false;
                 }
                 previous = next;
             }
@@ -1004,8 +1029,7 @@ namespace MomsComing.CatAI
             {
                 CatClimbSpot reached = climbTarget;
                 climbTarget = null;
-                if (reached.IsAvailable() == true
-                    && IsJumpClear(gameObject.scene.GetPhysicsScene(), transform.position, reached.PerchPosition) == true)
+                if (reached.IsAvailable() && CanJumpTo(reached, transform.position))
                 {
                     SetClimbSpot(reached);
                     lastClimbed = reached;
@@ -1052,7 +1076,7 @@ namespace MomsComing.CatAI
                     {
                         continue;
                     }
-                    if (ConsiderEscapeTarget(spot.ApproachPosition, threat, ref bestScore, ref bestRoute) == true)
+                    if (ConsiderEscapeTarget(spot.ApproachPosition, threat, ref bestScore, ref bestRoute, spot))
                     {
                         climbTarget = spot;
                     }
@@ -1120,7 +1144,8 @@ namespace MomsComing.CatAI
         /// <summary>
         /// 플레이어를 가로지르는 구간을 제외하고 더 안전한 도주 후보를 보관하는 메서드
         /// </summary>
-        private bool ConsiderEscapeTarget(Vector3 target, Vector3 threat, ref float bestScore, ref Vector3[] bestRoute)
+        private bool ConsiderEscapeTarget(Vector3 target, Vector3 threat, ref float bestScore, ref Vector3[] bestRoute,
+            CatClimbSpot spot = null)
         {
             if (TryGroundPath(target, out Vector3[] route) == false || route.Length < 2)
             {
@@ -1149,7 +1174,8 @@ namespace MomsComing.CatAI
             // 안전한 경로 사이에서는 거리와 무작위 점수를 섞어 질주 방향이 다양해지게 함
             float score = Mathf.Min(Vector3.Distance(previous, threat), safeDistance)
                 + Mathf.Min(length, 3f) * 0.35f + Random.Range(0f, 2.5f);
-            if (score > bestScore)
+            // 실제 경로의 끝에서 점프가 가능한 후보만 남긴다. 이동 중 바뀐 장애물은 도착 후 다시 확인한다.
+            if (score > bestScore && (!spot || CanJumpTo(spot, route[route.Length - 1])))
             {
                 bestScore = score;
                 bestRoute = route;

@@ -468,5 +468,49 @@ public static class HouseCatValidation
         target=garment.bounds.center;
         Require(house.TryInteract(new Ray(target+Vector3.right*.8f,Vector3.left)) &&
             house.HeldGarment==HouseholdItemId.None,"hang laundry");
+        if (polishing) CheckPlantedTable(cat,house);
+    }
+
+    // The plant has its own aiming collider. It must not turn the table pot into an obstacle.
+    static void CheckPlantedTable(CatRoaming cat, HouseInteractionController house)
+    {
+        void Set(object obj, string name, object value) => obj.GetType().GetField(name,Private).SetValue(obj,value);
+        var pots = house.planters;
+        var table = Field<CatClimbSpot>(cat,"escapeTable");
+        var impact = Field<CatMessImpact>(cat,"messImpact");
+        var slots = Field<Array>(pots,"slots");
+        object Pot(int index) => slots.GetValue(index).GetType().GetField("pot").GetValue(slots.GetValue(index));
+        Require(!pots.Held && !pots.At(0), "table slot free for a balcony pot");
+        int from = Enumerable.Range(1,6).First(i => pots.PlantAt(i)==Foliage.Pilea);
+        Set(pots,"focusedPlant",null);
+        Set(pots,"focusedPot",Pot(from));
+        Call(pots,"Use",house.viewCamera);
+        Set(pots,"focusedSlot",slots.GetValue(0));
+        Call(pots,"Use",house.viewCamera);
+        Physics.SyncTransforms();
+        Require(pots.At(0) && pots.PlantAt(0)==Foliage.Pilea, "planted balcony pot on table");
+
+        var canJump = typeof(CatRoaming).GetMethod("CanJumpTo",Private);
+        var wall = new GameObject("Jump blocker").AddComponent<BoxCollider>();
+        wall.transform.position = Vector3.Lerp(table.ApproachPosition,table.PerchPosition,.6f) + Vector3.up*.9f;
+        wall.size = new Vector3(1.2f,1.2f,.05f);
+        Physics.SyncTransforms();
+        Require(!(bool)canJump.Invoke(cat,new object[]{table,table.ApproachPosition}), "wall in front of plant still blocks jump");
+        Object.DestroyImmediate(wall.gameObject);
+        Physics.SyncTransforms();
+
+        cat.transform.SetPositionAndRotation(table.ApproachPosition,Quaternion.identity);
+        Call(cat,"StartEscape");
+        Set(cat,"climbTarget",table);
+        Call(cat,"AdvanceState",1f/60f);
+        Require(Field<object>(cat,"state").ToString()=="JumpingUp", "take off towards planted pot");
+        var shell = pots.At(0);
+        for (int i=0; i<60 && Field<object>(cat,"state").ToString()=="JumpingUp"; i++)
+        {
+            Vector3 before = cat.transform.position;
+            Call(cat,"AdvanceState",1f/60f);
+            impact.CheckTable(before,cat.transform.position);
+        }
+        Require(shell.IsReleased && cat.transform.position.y>.6f, "land on table and knock off planted pot");
     }
 }

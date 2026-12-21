@@ -4830,6 +4830,7 @@ MonoBehaviour:
   fleeSpeed: 6.8
   fleeAcceleration: 18
   fleeTurnSpeed: 600
+  escapeTable: {fileID: 2120000002}
   safeDistance: 4.8
   watchSpeed: 0.75
   minimumFleeSeconds: 7
