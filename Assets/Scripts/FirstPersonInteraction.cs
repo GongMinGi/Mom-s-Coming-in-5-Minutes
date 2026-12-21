@@ -1,0 +1,149 @@
+using System;
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace MomsComing
+{
+    /// <summary>Shared crosshair, visibility query, input and held-item pose for first-person scenes.</summary>
+    [DisallowMultipleComponent]
+    public abstract class FirstPersonInteraction : MonoBehaviour
+    {
+        public Camera viewCamera;
+        public Transform playerRoot;
+        [Min(0.1f)] public float interactionDistance = 2.5f;
+        public LayerMask interactionMask = ~0;
+        public Vector3 holdPosition = new Vector3(0.17f, -0.16f, 0.55f);
+        public Vector3 holdEulerAngles = new Vector3(12f, -20f, 8f);
+        [Min(0.05f)] public float heldDisplaySize = 0.23f;
+
+        public string FocusPrompt { get; protected set; } = string.Empty;
+        public bool IntroActive { get; internal set; }
+        protected virtual string SecondaryPrompt => null;
+        protected abstract Transform HeldTransform { get; }
+        protected enum FocusResult { Ignore, Blocked, Selected }
+        protected abstract FocusResult FocusHit(RaycastHit hit);
+        protected abstract bool InteractWithFocus();
+        protected virtual void ClearFocus() => FocusPrompt = string.Empty;
+        protected virtual bool HandleExtraInput() => false;
+
+        private Texture2D dotTexture;
+        private GUIStyle promptStyle;
+        private Font promptFont;
+
+        protected void Update()
+        {
+            if (IntroActive || Cursor.lockState != CursorLockMode.Locked)
+            {
+                ClearFocus();
+                return;
+            }
+            RefreshFocus();
+            if (HandleExtraInput()) return;
+#if ENABLE_INPUT_SYSTEM
+            if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                InteractWithFocus();
+#else
+            if (Input.GetKeyDown(KeyCode.E)) InteractWithFocus();
+#endif
+        }
+
+        public bool RefreshFocus()
+        {
+            if (viewCamera == null) { ClearFocus(); return false; }
+            return ResolveFocus(viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)));
+        }
+
+        /// <summary>The same occluded/range-limited query used by gameplay, exposed for scene validation.</summary>
+        public bool ResolveFocus(Ray ray)
+        {
+            ClearFocus();
+            if (IntroActive) return false;
+            RaycastHit[] hits = Physics.RaycastAll(ray, interactionDistance, interactionMask, QueryTriggerInteraction.Collide);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (RaycastHit hit in hits)
+            {
+                Collider hitCollider = hit.collider;
+                if (hitCollider == null) continue;
+                Transform target = hitCollider.transform;
+                if (HeldTransform != null && target.IsChildOf(HeldTransform)) continue;
+                if (playerRoot != null && target.IsChildOf(playerRoot)) continue;
+
+                var result = FocusHit(hit);
+                if (result == FocusResult.Selected) return true;
+                if (result == FocusResult.Blocked || !hitCollider.isTrigger) return false;
+            }
+            return false;
+        }
+
+        public bool TryInteract()
+        {
+            return RefreshFocus() && InteractWithFocus();
+        }
+
+        public bool TryInteract(Ray ray)
+        {
+            return ResolveFocus(ray) && InteractWithFocus();
+        }
+
+        internal static void AttachToHand(Transform item, Transform cameraTransform, Vector3 position,
+            Quaternion rotation, float displaySize, float largestDimension)
+        {
+            item.SetParent(cameraTransform, true);
+            item.SetLocalPositionAndRotation(position, rotation);
+            if (largestDimension > .001f)
+                item.localScale *= Mathf.Min(1f, displaySize / largestDimension);
+        }
+
+        protected void OnGUI()
+        {
+            if (IntroActive || Cursor.lockState != CursorLockMode.Locked || viewCamera == null) return;
+            if (dotTexture == null) CreateDot();
+            if (promptStyle == null)
+            {
+                promptFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 18);
+                promptStyle = new GUIStyle(GUI.skin.label) { font = promptFont, fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            }
+            Color previous = GUI.color;
+            GUI.color = string.IsNullOrEmpty(FocusPrompt) ? Color.white : new Color(0.67f, 1f, 0.77f);
+            GUI.DrawTexture(new Rect(Screen.width * 0.5f - 3f, Screen.height * 0.5f - 3f, 6f, 6f), dotTexture);
+            if (!string.IsNullOrEmpty(FocusPrompt))
+            {
+                Rect area = new Rect(Screen.width * 0.5f - 150f, Screen.height * 0.5f + 18f, 300f, 30f);
+                GUI.color = new Color(0f, 0f, 0f, 0.85f);
+                GUI.Label(new Rect(area.x + 1f, area.y + 1f, area.width, area.height), FocusPrompt, promptStyle);
+                GUI.color = Color.white;
+                GUI.Label(area, FocusPrompt, promptStyle);
+            }
+            string secondary = SecondaryPrompt;
+            if (!string.IsNullOrEmpty(secondary))
+            {
+                var area = new Rect(Screen.width * .5f - 220, Screen.height * .5f + 48, 440, 30);
+                GUI.color = new Color(0f, 0f, 0f, .85f);
+                GUI.Label(new Rect(area.x + 1, area.y + 1, area.width, area.height), secondary, promptStyle);
+                GUI.color = Color.white;
+                GUI.Label(area, secondary, promptStyle);
+            }
+            GUI.color = previous;
+        }
+
+        private void CreateDot()
+        {
+            dotTexture = new Texture2D(16, 16, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                float distance = Vector2.Distance(new Vector2(x, y), new Vector2(7.5f, 7.5f));
+                dotTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(7.5f - distance)));
+            }
+            dotTexture.Apply();
+        }
+
+        protected virtual void OnDestroy()
+        {
+            if (dotTexture != null) Destroy(dotTexture);
+            if (promptFont != null) Destroy(promptFont);
+        }
+    }
+}

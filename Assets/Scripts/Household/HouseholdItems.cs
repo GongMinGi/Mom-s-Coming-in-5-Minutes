@@ -31,6 +31,7 @@ namespace Home
         }
 
         [SerializeField] Entry[] items = Array.Empty<Entry>();
+        internal System.Collections.Generic.IReadOnlyList<Entry> Entries => items;
 
         /// <summary>Resolve the actual scene object or one of its children, including inactive ones.</summary>
         public bool TryGetId(Transform source, out HouseholdItemId id)

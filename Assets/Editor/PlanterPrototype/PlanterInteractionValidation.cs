@@ -359,6 +359,7 @@ namespace MomsComing.PlanterPrototype.Editor
             SetCamera(interaction, ray);
             Require(interaction.TryInteract(ray) && interaction.HeldShard == shard, "Aimed piece can be picked up: " + shard.name);
             Require(shard.IsHeld && shard.Body.isKinematic && !shard.Body.useGravity, "Held pieces remain stable near the camera.");
+            CheckShadows(shard, false);
             foreach (Collider collider in shard.Body.GetComponents<Collider>())
                 Require(!collider.enabled, "Held piece cannot obstruct the interaction ray or push the player.");
         }
@@ -372,8 +373,16 @@ namespace MomsComing.PlanterPrototype.Editor
             Require(interaction.TryInteract(ray) && interaction.HeldShard == null, "Aimed furniture accepts the held piece: " + surface.actionName);
             Require(shard.PlacedSurface == surface && !shard.IsHeld && shard.Body.isKinematic && !shard.Body.useGravity,
                 "Placed pieces are fixed in position and remain available for retrieval.");
+            CheckShadows(shard, true);
             Require(Vector3.Distance(shard.transform.lossyScale, shard.OriginalWorldScale) < 0.001f,
                 "Placing restores the physical shard size.");
+        }
+
+        private static void CheckShadows(PlanterShardInteractable shard, bool inWorld)
+        {
+            foreach (var mesh in shard.GetComponentsInChildren<MeshRenderer>(true))
+                Require((mesh.shadowCastingMode != ShadowCastingMode.Off) == inWorld && mesh.receiveShadows == inWorld,
+                    "Only world pieces cast and receive shadows.");
         }
 
         private static Ray FindShardRay(PlanterInteractionController interaction, PlanterShardInteractable shard)
@@ -458,6 +467,7 @@ namespace MomsComing.PlanterPrototype.Editor
             {
                 Require(!shard.IsHeld && shard.PlacedSurface == null && shard.transform.IsChildOf(planter.transform),
                     "Reset restores shard ownership and original parent.");
+                CheckShadows(shard, true);
                 Require(Vector3.Distance(shard.transform.lossyScale, shard.OriginalWorldScale) < 0.001f,
                     "Reset restores the original shard size.");
                 foreach (Collider collider in shard.Body.GetComponents<Collider>())
