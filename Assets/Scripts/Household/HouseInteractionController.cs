@@ -200,7 +200,7 @@ namespace Home
                 if (prompt != null) return Select(Action.Cat, prompt);
             }
             opening = collider.GetComponentInParent<HouseOpening>();
-            if (opening != null && opening.isActiveAndEnabled)
+            if (opening != null && opening.CanPlayerInteract)
                 return Select(Action.Toggle, opening.IsOpen ? "[E] 닫기" : "[E] 열기");
 
             if (HoldingDustpan && collider.transform == panHome)
