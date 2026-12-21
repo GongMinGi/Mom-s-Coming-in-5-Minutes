@@ -60,6 +60,11 @@ namespace MomsComing.PlanterPrototype
         }
         private void Update()
         {
+#if ENABLE_INPUT_SYSTEM
+            if (enableCountdown && Keyboard.current?.f9Key.wasPressedThisFrame == true) FinishCountdownNow();
+#else
+            if (enableCountdown && Input.GetKeyDown(KeyCode.F9)) FinishCountdownNow();
+#endif
             // Repair restores the pot without starting a new round. Only a reset clears the clock.
             if (countdownView != null && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
             {
@@ -171,6 +176,7 @@ namespace MomsComing.PlanterPrototype
 
         public void ResetPlanter()
         {
+            MomsComing.MomAI.GameplaySuspicionManager.Instance?.ResetRound();
             if (interaction != null) interaction.ResetInteraction();
             planter.ResetPrototype();
             if (interaction != null && interaction.gluePickups != null)
@@ -185,6 +191,15 @@ namespace MomsComing.PlanterPrototype
         private void ResetCountdown()
         {
             countdown.Reset();
+            countdownView?.StopNotification();
+            if (interaction != null) interaction.IntroActive = false;
+        }
+
+        [ContextMenu("Finish Countdown Now (F9)")]
+        public void FinishCountdownNow()
+        {
+            if (!enableCountdown) return;
+            countdown.FinishNow();
             countdownView?.StopNotification();
             if (interaction != null) interaction.IntroActive = false;
         }
@@ -231,6 +246,9 @@ namespace MomsComing.PlanterPrototype
         private void OnGUI()
         {
             countdownView?.Draw(countdown);
+            float debugY = countdown.InIntro ? 60f * Mathf.Min(Screen.width / 900f, Screen.height / 720f) : 18f;
+            if (enableCountdown && !countdown.IsExpired && GUI.Button(new Rect(Screen.width - 198, debugY, 180, 32), "DEV  F9  →  00:00"))
+                FinishCountdownNow();
             if (IsRepairMode || countdown.InIntro) return;
             InitializeStyles();
             float scale = Mathf.Clamp(Screen.width / 1280f, 0.6f, 1.5f);

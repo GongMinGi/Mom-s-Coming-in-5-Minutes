@@ -22,10 +22,23 @@ namespace MomsComing.PlanterPrototype
         public int Remaining { get; private set; } = Duration;
 
         private double startedAt;
+        private bool expired;
+
+        public bool IsExpired => expired || (Current == Phase.Playing && Remaining == 0);
+
+        /// <summary>Ends the timer immediately, including before the opening message.</summary>
+        public void FinishNow()
+        {
+            expired = true;
+            Current = Phase.Playing;
+            Progress = 1f;
+            Remaining = 0;
+        }
 
         // Use an absolute, unscaled clock so slow motion and missed frames do not accumulate drift.
         public void Tick(double now)
         {
+            if (expired) return;
             if (Current == Phase.Waiting) startedAt = now;
             if (Current != Phase.Playing)
             {
@@ -42,6 +55,7 @@ namespace MomsComing.PlanterPrototype
                 return;
             }
             Remaining = Math.Max(0, Duration - (int)(now - startedAt));
+            if (Remaining == 0) expired = true;
         }
 
 #if UNITY_EDITOR || DEBUG
@@ -69,6 +83,7 @@ namespace MomsComing.PlanterPrototype
 
         public void Reset()
         {
+            expired = false;
             Current = Phase.Waiting;
             Progress = 0f;
             Remaining = Duration;

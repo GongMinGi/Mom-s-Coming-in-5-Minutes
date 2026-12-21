@@ -69,6 +69,16 @@ namespace MomsComing.MomAI
         private int evadePenalty;
         private int attitudePenalty;
 
+        /// <summary>Final gameplay score captured when Mom arrives. Never below zero.</summary>
+        public int InitialSuspicion { get; private set; }
+
+        /// <summary>
+        /// Seed Mom's initial mood from gameplay. This is an evidence floor so an
+        /// already-recorded broken pot is not charged again when Mom sees the same pot.
+        /// Conversation attitude, evasion and contradiction penalties still add normally.
+        /// </summary>
+        public void SetInitialSuspicion(int value) => InitialSuspicion = Math.Max(0, value);
+
         /// <summary>버릇없거나 욕한 대답 횟수</summary>
         public int RudeStrikes { get; private set; }
 
@@ -96,12 +106,13 @@ namespace MomsComing.MomAI
         {
             get
             {
-                int sum = evadePenalty + attitudePenalty;
+                long evidence = 0;
                 foreach (var issue in issues.Values)
-                    if (issue.IsOpen) sum += issue.Score;
+                    if (issue.IsOpen) evidence += Math.Max(0, issue.Score);
+                long sum = Math.Max(InitialSuspicion, evidence) + evadePenalty + attitudePenalty;
                 foreach (var c in contradictions)
                     if (!c.Cancelled) sum += rules.contradictionPenalty;
-                return Math.Min(sum, rules.caughtThreshold);
+                return (int)Math.Max(0L, Math.Min(sum, Math.Max(0, rules.caughtThreshold)));
             }
         }
 
