@@ -136,3 +136,26 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# ---- 프로젝트 추가 규칙 ----
+# IDE
+.vscode/
+.idea/
+
+# 빌드·프로파일러 산출물
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+/ProfilerCaptures/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 외부 에셋 격리 폴더
+/jam/_downloads/
+
+# 비밀 값
+.env
+*.keystore
+*.jks
