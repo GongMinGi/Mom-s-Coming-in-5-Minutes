@@ -15,6 +15,10 @@ namespace MomsComing.PlanterPrototype
         public float lookSensitivity = 0.1f;
         public bool slowMotion;
 
+        [Header("Fragment interaction scene")]
+        public bool firstPersonInteractionMode;
+        public PlanterInteractionController interaction;
+
         private float yaw;
         private float pitch;
         private float verticalSpeed;
@@ -30,8 +34,8 @@ namespace MomsComing.PlanterPrototype
         {
             yaw = player.transform.eulerAngles.y;
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            if (interaction == null) interaction = GetComponent<PlanterInteractionController>();
+            SetLooking(firstPersonInteractionMode && Application.isFocused);
         }
 
         private void Update()
@@ -39,10 +43,15 @@ namespace MomsComing.PlanterPrototype
 #if ENABLE_INPUT_SYSTEM
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
+            if (firstPersonInteractionMode)
+            {
+                UpdateFirstPerson(keys, mouse);
+                return;
+            }
             if (keys != null)
             {
                 if (keys.spaceKey.wasPressedThisFrame) planter.Release();
-                if (keys.rKey.wasPressedThisFrame) planter.ResetPrototype();
+                if (keys.rKey.wasPressedThisFrame) ResetPlanter();
                 if (keys.tabKey.wasPressedThisFrame) SetSlowMotion(!slowMotion);
                 if (keys.escapeKey.wasPressedThisFrame) SetLooking(false);
                 Vector2 movement = new Vector2(
@@ -64,6 +73,53 @@ namespace MomsComing.PlanterPrototype
                 }
             }
 #endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        private void UpdateFirstPerson(Keyboard keys, Mouse mouse)
+        {
+            if (!Application.isFocused)
+            {
+                SetLooking(false);
+                return;
+            }
+            if (keys != null && keys.escapeKey.wasPressedThisFrame)
+            {
+                SetLooking(false);
+                return;
+            }
+            if (!looking || Cursor.lockState != CursorLockMode.Locked)
+            {
+                if (mouse != null && mouse.leftButton.wasPressedThisFrame) SetLooking(true);
+                // Consume the recapture frame so an accumulated delta cannot jerk the view.
+                return;
+            }
+
+            Vector2 movement = Vector2.zero;
+            if (keys != null)
+            {
+                if (keys.spaceKey.wasPressedThisFrame) planter.Release();
+                if (keys.rKey.wasPressedThisFrame) ResetPlanter();
+                if (keys.tabKey.wasPressedThisFrame) SetSlowMotion(!slowMotion);
+                movement = new Vector2(
+                    (keys.dKey.isPressed ? 1f : 0f) - (keys.aKey.isPressed ? 1f : 0f),
+                    (keys.wKey.isPressed ? 1f : 0f) - (keys.sKey.isPressed ? 1f : 0f));
+            }
+            Move(movement);
+
+            if (mouse == null) return;
+            Vector2 delta = mouse.delta.ReadValue() * lookSensitivity;
+            yaw += delta.x;
+            pitch = Mathf.Clamp(pitch - delta.y, -75f, 80f);
+            player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        }
+#endif
+
+        public void ResetPlanter()
+        {
+            if (interaction != null) interaction.ResetInteraction();
+            planter.ResetPrototype();
         }
 
         private void Move(Vector2 input)
@@ -92,7 +148,8 @@ namespace MomsComing.PlanterPrototype
         private void InitializeStyles()
         {
             if (titleStyle != null) return;
-            interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 18);
+            if (!firstPersonInteractionMode)
+                interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 18);
             titleStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 25, fontStyle = FontStyle.Bold };
             titleStyle.normal.textColor = new Color(0.98f, 0.94f, 0.84f);
             labelStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 15 };
@@ -113,6 +170,12 @@ namespace MomsComing.PlanterPrototype
             GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float width = Screen.width / scale;
             float height = Screen.height / scale;
+            if (firstPersonInteractionMode)
+            {
+                DrawInteractionInstructions();
+                GUI.matrix = previous;
+                return;
+            }
             GUI.DrawTexture(new Rect(24, 24, 328, 137), panelTexture);
             GUI.Label(new Rect(42, 35, 300, 23), "MOM'S COMING IN 5 MINUTES", smallStyle);
             GUI.Label(new Rect(40, 61, 300, 38), "화분 파괴 테스트", titleStyle);
@@ -123,11 +186,25 @@ namespace MomsComing.PlanterPrototype
             GUI.enabled = !planter.IsReleased;
             if (GUI.Button(new Rect(40, height - 83, 168, 40), "떨어뜨리기  [SPACE]", buttonStyle)) planter.Release();
             GUI.enabled = true;
-            if (GUI.Button(new Rect(218, height - 83, 144, 40), "다시 놓기  [R]", buttonStyle)) planter.ResetPrototype();
+            if (GUI.Button(new Rect(218, height - 83, 144, 40), "다시 놓기  [R]", buttonStyle)) ResetPlanter();
             if (GUI.Button(new Rect(372, height - 83, 166, 40), slowMotion ? "정상 속도  [TAB]" : "느리게 보기  [TAB]", buttonStyle)) SetSlowMotion(!slowMotion);
             GUI.Label(new Rect(560, height - 79, width - 590, 25), "WASD 이동  ·  마우스 오른쪽 버튼을 누른 채 둘러보기", smallStyle);
             GUI.Label(new Rect(560, height - 58, width - 590, 23), "화분 조각과 식물은 물리 오브젝트 · 흙더미는 바닥에 남습니다", smallStyle);
             GUI.matrix = previous;
+        }
+
+        private void DrawInteractionInstructions()
+        {
+            GUI.DrawTexture(new Rect(20, 20, 330, 155), panelTexture);
+            GUI.Label(new Rect(34, 29, 302, 22), "MOM'S COMING IN 5 MINUTES", smallStyle);
+            GUI.Label(new Rect(32, 50, 306, 36), "Broken planter", titleStyle);
+            string state = !planter.IsReleased ? "Press SPACE to drop the planter" :
+                !planter.IsBroken ? "Planter falling..." : "Aim at a fragment and press E to pick up";
+            GUI.Label(new Rect(34, 90, 302, 22), state, smallStyle);
+            GUI.Label(new Rect(34, 113, 302, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
+            GUI.Label(new Rect(34, 135, 302, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
+            if (Cursor.lockState != CursorLockMode.Locked)
+                GUI.Label(new Rect(20, 181, 360, 24), "Click the game view to continue", labelStyle);
         }
 
         private void OnApplicationFocus(bool focus)
