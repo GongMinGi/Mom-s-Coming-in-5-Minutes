@@ -41,7 +41,12 @@ namespace MomsComing.PlanterPrototype.Editor
             if (EditorApplication.isPlaying)
                 throw new InvalidOperationException("Stop Play mode before starting interaction validation.");
             if (Application.isBatchMode)
-                EditorSceneManager.OpenScene(PlanterInteractionSceneBuilder.ScenePath);
+            {
+                string[] args = Environment.GetCommandLineArgs();
+                int index = Array.IndexOf(args, "-planterScene");
+                EditorSceneManager.OpenScene(index >= 0 && index + 1 < args.Length
+                    ? args[index + 1] : "Assets/Scenes/VaseModifying_Countdown.unity");
+            }
             Directory.CreateDirectory(Output);
             File.Delete(Path.Combine(Output, "failure.txt"));
             File.Delete(Path.Combine(Output, "validation.json"));
@@ -77,6 +82,12 @@ namespace MomsComing.PlanterPrototype.Editor
                     planter.Release();
                     SessionState.SetInt(Key + ".Stage", 1);
                 }
+                else if (stage == 1 && planter.IsBroken && !demo.enableCountdown)
+                {
+                    Require(!interaction.IntroActive && clock.Current == Phase.Waiting,
+                        "Original scenes keep controls available after impact without a countdown.");
+                    SessionState.SetInt(Key + ".Stage", 5);
+                }
                 else if (stage == 1 && clock.Current == Phase.Reaction && clock.Progress > 0.25f)
                 {
                     Require(planter.IsBroken && interaction.IntroActive, "Only impact starts the intro and locks interaction.");
@@ -102,13 +113,19 @@ namespace MomsComing.PlanterPrototype.Editor
                     SessionState.SetFloat(Key + ".Docked", Time.realtimeSinceStartup);
                     SessionState.SetInt(Key + ".Stage", 5);
                 }
-                else if (stage == 5 && Time.realtimeSinceStartup - SessionState.GetFloat(Key + ".Docked", 0f) > 10.1f)
+                else if (stage == 5 && (demo.enableCountdown
+                    ? Time.realtimeSinceStartup - SessionState.GetFloat(Key + ".Docked", 0f) > 10.1f
+                    : Time.time - planter.BrokenAt > 3f))
                 {
-                    Require(clock.Remaining == 290, "Ten real seconds in slow motion leave 04:50.");
-                    demo.SetSlowMotion(false);
+                    if (demo.enableCountdown)
+                    {
+                        Require(clock.Remaining == 290, "Ten real seconds in slow motion leave 04:50.");
+                        demo.SetSlowMotion(false);
+                        clock.Tick(Time.realtimeSinceStartupAsDouble + 300);
+                        Require(clock.Remaining == 0 && !interaction.IntroActive, "Zero leaves interaction enabled.");
+                    }
+                    else Require(!interaction.IntroActive && clock.Current == Phase.Waiting, "No delayed intro in originals.");
                     CheckFracture(interaction);
-                    clock.Tick(Time.realtimeSinceStartupAsDouble + 300);
-                    Require(clock.Remaining == 0 && !interaction.IntroActive, "Zero leaves interaction enabled.");
                     ExerciseInteraction(interaction);
                     demo.ResetPlanter();
                     CheckReset(interaction);
@@ -116,7 +133,8 @@ namespace MomsComing.PlanterPrototype.Editor
                     planter.Release();
                     SessionState.SetInt(Key + ".Stage", 6);
                 }
-                else if (stage == 6 && clock.Current == Phase.Message)
+                else if (stage == 6 && (demo.enableCountdown ? clock.Current == Phase.Message :
+                    planter.IsBroken && Time.time - planter.BrokenAt > 0.3f))
                 {
                     Require(planter.ShardCount == 9, "A second impact still creates all nine pieces.");
                     demo.ResetPlanter();
@@ -133,6 +151,7 @@ namespace MomsComing.PlanterPrototype.Editor
                     File.WriteAllText(Path.Combine(Output, "validation.json"), JsonUtility.ToJson(new Report
                     {
                         passed = true,
+                        scene = interaction.gameObject.scene.name,
                         unityVersion = Application.unityVersion,
                         ceramicPieces = planter.ShardCount,
                         checks = SessionState.GetInt(Key + ".Checks", 0),
@@ -143,9 +162,9 @@ namespace MomsComing.PlanterPrototype.Editor
                         slotReuse = true,
                         heldAndPlacedReset = true,
                         impactReplay = true,
-                        realtimeCountdown = true
+                        realtimeCountdown = demo.enableCountdown
                     }, true));
-                    Debug.Log("[PlanterInteraction] PASS: fracture, intro, real-time countdown, interaction after expiry, placement, occlusion and reset/replay.");
+                    Debug.Log($"[PlanterInteraction] PASS: {interaction.gameObject.scene.name}, countdown={demo.enableCountdown}");
                     Finish(0);
                 }
             }
@@ -167,13 +186,20 @@ namespace MomsComing.PlanterPrototype.Editor
         {
             var timer = new PlanterCountdown();
             timer.Tick(100);
-            timer.Tick(105);
+            timer.Tick(102.2);
+            Require(timer.Current == Phase.Reaction, "The reaction lasts 2.25 seconds.");
+            timer.Tick(105.9);
+            Require(timer.Current == Phase.Message, "The message is visible until six seconds.");
+            timer.Tick(107.1);
+            Require(timer.Current == Phase.Reveal, "The central timer stays until 7.2 seconds.");
+            timer.Tick(108.09);
             Require(timer.Current == Phase.Docking && timer.InIntro, "The moving timer still blocks input.");
-            timer.Tick(105.5);
+            const double playable = 108.125;
+            timer.Tick(playable);
             Require(timer.Current == Phase.Playing && timer.Remaining == 300, "The first playable frame has 300 seconds.");
             foreach (int elapsed in new[] { 1, 60, 299, 300, 360 })
             {
-                timer.Tick(105.5 + elapsed);
+                timer.Tick(playable + elapsed);
                 Require(timer.Remaining == Math.Max(0, 300 - elapsed) && !timer.InIntro,
                     "Real-time remaining seconds at t=" + elapsed);
             }
@@ -184,7 +210,11 @@ namespace MomsComing.PlanterPrototype.Editor
 
         private static void CheckInitialScene(PlanterInteractionController interaction)
         {
-            Require(interaction.gameObject.scene.path == "Assets/Scenes/VaseModifying.unity", "Validation runs in VaseModifying.");
+            string scene = interaction.gameObject.scene.path;
+            bool copy = scene == "Assets/Scenes/VaseModifying_Countdown.unity" ||
+                        scene == "Assets/Scenes/VaseRepairMinigame_Countdown.unity";
+            Require(copy || scene == PlanterInteractionSceneBuilder.ScenePath || scene == PlanterRepairSceneSetup.ScenePath,
+                "Validation runs in an original planter interaction scene or its countdown copy.");
             Require(interaction.planter != null && interaction.planter.ShardCount == 9, "Configured planter contains nine physical ceramic shards.");
             Require(interaction.shards.Length == 9, "All nine pieces are registered for interaction.");
             Require(interaction.HeldShard == null && !interaction.planter.IsBroken, "Initial pot is assembled and hands are empty.");
@@ -192,7 +222,8 @@ namespace MomsComing.PlanterPrototype.Editor
             Require(original != null && original.GetComponentInChildren<BreakablePlanter>(true).ShardCount == 17,
                 "Original shared seventeen-piece prefab remains intact.");
             var demo = Object.FindAnyObjectByType<PlanterDemoController>();
-            Require(demo != null && demo.firstPersonInteractionMode, "VaseModifying uses FPS interaction controls.");
+            Require(demo != null && demo.firstPersonInteractionMode && demo.enableCountdown == copy,
+                "Only countdown scene copies enable the intro.");
             Require(interaction.surfaces.Length == 2, "Only the designated sofa and table are placement surfaces.");
             foreach (PlanterPlacementSurface surface in interaction.surfaces)
                 Require(surface.Capacity == 9 && surface.OccupiedCount == 0, "Each furniture item can accept all nine pieces.");
@@ -479,6 +510,7 @@ namespace MomsComing.PlanterPrototype.Editor
         private class Report
         {
             public bool passed;
+            public string scene;
             public string unityVersion;
             public int ceramicPieces;
             public int checks;

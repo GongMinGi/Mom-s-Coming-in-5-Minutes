@@ -18,6 +18,8 @@ namespace MomsComing.PlanterPrototype
         [Header("Fragment interaction scene")]
         public bool firstPersonInteractionMode;
         public PlanterInteractionController interaction;
+        [Header("Optional countdown intro")]
+        public bool enableCountdown;
         public PlanterCountdown countdown = new PlanterCountdown();
 
         private PlanterCountdownView countdownView;
@@ -39,7 +41,7 @@ namespace MomsComing.PlanterPrototype
             yaw = player.transform.eulerAngles.y;
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
             if (interaction == null) interaction = GetComponent<PlanterInteractionController>();
-            if (firstPersonInteractionMode)
+            if (firstPersonInteractionMode && enableCountdown)
             {
                 countdownView = new PlanterCountdownView(gameObject);
                 planter.Resetting += ResetCountdown;
@@ -59,7 +61,7 @@ namespace MomsComing.PlanterPrototype
         private void Update()
         {
             // Repair restores the pot without starting a new round. Only a reset clears the clock.
-            if (firstPersonInteractionMode && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
+            if (countdownView != null && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
             {
                 var previous = countdown.Current;
                 countdown.Tick(Time.realtimeSinceStartupAsDouble);
@@ -119,7 +121,7 @@ namespace MomsComing.PlanterPrototype
                 SetLooking(false);
                 return;
             }
-            if (keys != null && keys.rKey.wasPressedThisFrame)
+            if (countdownView != null && keys != null && keys.rKey.wasPressedThisFrame)
             {
                 ResetPlanter();
                 return;
@@ -141,6 +143,7 @@ namespace MomsComing.PlanterPrototype
             if (keys != null)
             {
                 if (keys.spaceKey.wasPressedThisFrame) planter.Release();
+                if (keys.rKey.wasPressedThisFrame) ResetPlanter();
                 if (keys.tabKey.wasPressedThisFrame) SetSlowMotion(!slowMotion);
                 movement = new Vector2(
                     (keys.dKey.isPressed ? 1f : 0f) - (keys.aKey.isPressed ? 1f : 0f),
@@ -251,16 +254,19 @@ namespace MomsComing.PlanterPrototype
 
         private void DrawInteractionInstructions()
         {
-            bool repair = interaction != null && interaction.gluePickups.Length > 0;
-            float panelHeight = repair ? 155 : 132;
-            GUI.DrawTexture(new Rect(20, 20, 340, panelHeight), panelTexture);
-            GUI.Label(new Rect(32, 28, 306, 36), "Broken planter", titleStyle);
+            bool original = countdownView == null;
+            bool repair = original || (interaction != null && interaction.gluePickups.Length > 0);
+            float panelHeight = original ? 180 : repair ? 155 : 132;
+            float offset = original ? 25 : 0;
+            GUI.DrawTexture(new Rect(20, 20, original ? 370 : 340, panelHeight), panelTexture);
+            if (original) GUI.Label(new Rect(34, 29, 302, 22), "MOM'S COMING IN 5 MINUTES", smallStyle);
+            GUI.Label(new Rect(32, original ? 50 : 28, 306, 36), "Broken planter", titleStyle);
             string state = !planter.IsReleased ? "Press SPACE to drop the planter" :
                 !planter.IsBroken ? "Planter falling..." : "Aim at a fragment and press E to pick up";
-            GUI.Label(new Rect(34, 65, 310, 22), state, smallStyle);
-            GUI.Label(new Rect(34, 88, 310, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
-            if (repair) GUI.Label(new Rect(34, 111, 310, 20), "테이블: Enter 수리  |  본드 병: E 줍기", smallStyle);
-            GUI.Label(new Rect(34, panelHeight - 21, 310, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
+            GUI.Label(new Rect(34, 65 + offset, 302, 22), state, smallStyle);
+            GUI.Label(new Rect(34, 88 + offset, 302, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
+            if (repair) GUI.Label(new Rect(34, original ? 135 : 111, 340, 20), "테이블: Enter 수리  |  본드 병: E 줍기", smallStyle);
+            GUI.Label(new Rect(34, original ? 158 : panelHeight - 21, 340, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
             if (Cursor.lockState != CursorLockMode.Locked)
                 GUI.Label(new Rect(20, panelHeight + 26, 360, 24), "Click the game view to continue", labelStyle);
         }

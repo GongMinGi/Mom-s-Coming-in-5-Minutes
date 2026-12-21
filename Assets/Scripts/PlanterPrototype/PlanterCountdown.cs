@@ -9,10 +9,10 @@ namespace MomsComing.PlanterPrototype
         public enum Phase { Waiting, Reaction, Message, Reveal, Docking, Playing }
         public const int Duration = 300;
 
-        [Min(0.1f)] public float reactionSeconds = 1.5f;
-        [Min(0.1f)] public float messageSeconds = 2.5f;
-        [Min(0.1f)] public float revealSeconds = 0.8f;
-        [Min(0.1f)] public float dockingSeconds = 0.6f;
+        [Min(0.1f)] public float reactionSeconds = 2.25f;
+        [Min(0.1f)] public float messageSeconds = 3.75f;
+        [Min(0.1f)] public float revealSeconds = 1.2f;
+        [Min(0.1f)] public float dockingSeconds = 0.9f;
         public string reaction = "큰일 났다… 이거 엄마가 제일 아끼는 화분인데!";
         [TextArea(2, 2)] public string message = "엄마 5분 뒤에\n집에 도착해~";
 
