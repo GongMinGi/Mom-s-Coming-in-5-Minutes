@@ -47,6 +47,30 @@ namespace MomsComing.CatAI
         }
 
         /// <summary>
+        /// 손을 뻗는 위협을 감지해 경계도를 분노 한계까지 올리는 메서드
+        /// </summary>
+        public void Startle()
+        {
+            currentAlert = 100f;
+        }
+
+        /// <summary>
+        /// 털을 뽑힌 뒤 플레이어를 주시하도록 경계도를 설정하는 메서드
+        /// </summary>
+        public void BecomeWaryAfterPluck()
+        {
+            currentAlert = Mathf.Lerp(baseline, 100f, 0.5f);
+        }
+
+        /// <summary>
+        /// 간식을 받았을 때 쌓인 경계도를 평소 수준으로 되돌리는 메서드
+        /// </summary>
+        public void SettleAfterTreat()
+        {
+            currentAlert = baseline;
+        }
+
+        /// <summary>
         /// 접근 속도와 휴식 중 가까운 발소리를 경계도에 반영하는 메서드
         /// </summary>
         public void Observe(float deltaTime, bool isResting = false)

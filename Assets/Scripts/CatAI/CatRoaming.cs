@@ -25,7 +25,10 @@ namespace MomsComing.CatAI
             LyingDown,
             Watching,
             Angry,
-            Fleeing
+            Fleeing,
+            ApproachingTreat,
+            EatingTreat,
+            Captured
         }
 
         #region 행동 상태와 바닥 이동
@@ -81,11 +84,29 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0f)] private float restIntervalSeconds = 30f;
         [SerializeField, Min(0f)] private float lyingBodyHeight = 0.24f;
         [SerializeField, Min(0.1f)] private float restPrivacyRadius = 1.4f;
+        [SerializeField, Min(0.05f)] private float captureWindowSeconds = 0.32f;
 
         private float nextRestTime;
+        private float captureWindowStart;
         private Vector3 standingPosition;
         private Quaternion standingRotation;
         private Vector3 standingScale;
+
+        #endregion
+
+        #region 츄르와 포획
+
+        [Header("츄르")]
+        [SerializeField, Min(0.1f)] private float treatApproachSpeed = 0.8f;
+        [SerializeField, Min(1f)] private float eatingSeconds = 4f;
+        [SerializeField, Min(0f)] private float afterTreatSeconds = 15f;
+
+        private CatCapture capture;
+        private float treatEffectUntil;
+        private float nextTreatPathTime;
+        private Vector3 lastTreatTarget;
+        private Vector3 captureOrigin;
+        private Quaternion captureFacing;
 
         #endregion
 
@@ -119,9 +140,163 @@ namespace MomsComing.CatAI
         #endregion
 
         /// <summary>
+        /// 경계를 완전히 푼 채 누워 있어 잡기 준비가 가능한지 반환하는 프로퍼티
+        /// </summary>
+        public bool IsRestingQuietly => isActiveAndEnabled == true && state == State.LyingDown
+            && escaping == false && angerPending == false && alert != null && alert.HasPlayer == true && alert.IsCalm == true;
+
+        /// <summary>
         /// 휴식 표정에 사용할 누운 상태의 경계 여부를 반환하는 프로퍼티
         /// </summary>
         public bool IsRestingOnGuard => state == State.LyingDown && alert != null && alert.IsWary == true;
+
+        /// <summary>
+        /// 츄르를 먹기 시작한 뒤 휴식과 무관하게 잡을 수 있는지 반환하는 프로퍼티
+        /// </summary>
+        public bool HasTreatOpening => CanAttemptGrab == true && state != State.JumpingUp && state != State.JumpingDown
+            && (IsEatingTreat == true || Time.time < treatEffectUntil);
+
+        /// <summary>
+        /// 츄르 효과나 휴식 중 짧은 기회로 잡기가 가능한지 반환하는 프로퍼티
+        /// </summary>
+        public bool CanBeCaught => HasTreatOpening == true
+            || (IsRestingQuietly == true && stateTime >= captureWindowStart
+                && stateTime < captureWindowStart + captureWindowSeconds);
+
+        /// <summary>
+        /// 고양이가 츄르를 먹고 있는지 반환하는 프로퍼티
+        /// </summary>
+        public bool IsEatingTreat => state == State.EatingTreat;
+
+        /// <summary>
+        /// 바닥에서 간식을 받아먹을 수 있는 상태인지 반환하는 프로퍼티
+        /// </summary>
+        public bool CanAcceptTreat => CanAttemptGrab == true && IsEatingTreat == false
+            && state != State.JumpingUp && state != State.JumpingDown && state != State.Perching
+            && (state != State.Watching || watchingOnPerch == false);
+
+        /// <summary>
+        /// 건넨 츄르를 받아 경계도를 평소 수준으로 낮추고 먹기를 시작하는 메서드
+        /// </summary>
+        public bool TryAcceptTreat()
+        {
+            if (CanAcceptTreat == false)
+            {
+                return false;
+            }
+            alert.SettleAfterTreat();
+            EnterState(State.EatingTreat);
+            return true;
+        }
+
+        /// <summary>
+        /// 고양이가 잡기 시도에 반응할 수 있는 상태인지 반환하는 프로퍼티
+        /// </summary>
+        public bool CanAttemptGrab => isActiveAndEnabled == true && alert != null && alert.HasPlayer == true
+            && escaping == false && angerPending == false && state != State.Angry && state != State.Captured;
+
+        /// <summary>
+        /// 가까이에서 빗나간 잡기 시도에 놀라 분노하거나 착지 직후 반응하게 하는 메서드
+        /// </summary>
+        public void StartleOnMissedGrab()
+        {
+            if (CanAttemptGrab == false)
+            {
+                return;
+            }
+            alert.Startle();
+            ReactToAlert();
+        }
+
+        /// <summary>
+        /// 포획 상태를 확정하고 고양이의 자율 이동을 끝내는 메서드
+        /// </summary>
+        public bool TryCapture()
+        {
+            if (CanBeCaught == false)
+            {
+                return false;
+            }
+            captureOrigin = transform.position;
+            captureFacing = transform.rotation;
+            escapeFromPerch = state == State.Perching || (state == State.Watching && watchingOnPerch == true);
+            EnterState(State.Captured);
+            return true;
+        }
+
+        /// <summary>
+        /// 품에서 내려갈 때 사용할 착지 자세와 가구 위 착지 여부를 구하는 메서드
+        /// </summary>
+        internal Pose GetReleasePose(out bool onPerch)
+        {
+            // 바닥을 찾지 못하면 잡히기 전 위치와 가구에서 뛰어내릴 경로를 사용함
+            Vector3 heldPosition = transform.position;
+            onPerch = escapeFromPerch;
+            if (alert != null && alert.HasPlayer == true)
+            {
+                Vector3 feet = alert.PlayerPosition;
+                NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+                if (NavMesh.SamplePosition(feet, out NavMeshHit floor, 2f, filter) == true)
+                {
+                    Vector3 forward = Vector3.ProjectOnPlane(heldPosition - feet, Vector3.up).normalized;
+                    if (forward.sqrMagnitude < 0.01f)
+                    {
+                        forward = captureFacing * Vector3.forward;
+                    }
+                    // 벽이나 가구에 막히면 옆이나 뒤에서 착지할 공간을 찾음
+                    for (int index = 0; index < 4; index++)
+                    {
+                        Vector3 direction = Quaternion.Euler(0f, 90f * index, 0f) * forward;
+                        Vector3 target = floor.position + direction * 0.9f;
+                        if (NavMesh.Raycast(floor.position, target, out _, filter) == false
+                            && NavMesh.SamplePosition(target, out NavMeshHit landing, 0.25f, filter) == true)
+                        {
+                            onPerch = false;
+                            return new Pose(landing.position, Quaternion.LookRotation(direction));
+                        }
+                    }
+                }
+            }
+            return new Pose(captureOrigin, captureFacing);
+        }
+
+        /// <summary>
+        /// 착지 연출이 중단되면 가까운 안전 지점에 바로 내려놓는 메서드
+        /// </summary>
+        public void ReleaseFromCapture(bool furWasCollected)
+        {
+            if (state == State.Captured)
+            {
+                Pose landing = GetReleasePose(out bool onPerch);
+                ReleaseFromCapture(furWasCollected, landing, onPerch);
+            }
+        }
+
+        /// <summary>
+        /// 내려오는 동작이 끝난 착지 지점에서 경계 또는 도주를 시작하는 메서드
+        /// </summary>
+        internal void ReleaseFromCapture(bool furWasCollected, Pose landing, bool onPerch)
+        {
+            if (state != State.Captured)
+            {
+                return;
+            }
+            transform.SetPositionAndRotation(landing.position, landing.rotation);
+            escapeFromPerch = onPerch;
+            treatEffectUntil = 0f;
+            if (furWasCollected == true && alert != null)
+            {
+                alert.BecomeWaryAfterPluck();
+                BeginWatching(escapeFromPerch);
+                escapeFromPerch = false;
+                return;
+            }
+            if (alert != null && alert.HasPlayer == true)
+            {
+                alert.Startle();
+            }
+            StartEscape();
+        }
 
         private void Start()
         {
@@ -140,12 +315,17 @@ namespace MomsComing.CatAI
             }
 
             groundPath = new NavMeshPath();
+            capture = GetComponent<CatCapture>();
             floorIndex = Random.Range(0, floorPoints.Length);
             BeginMove(State.Roaming, floorPoints[floorIndex].position);
         }
 
         private void LateUpdate()
         {
+            if (state == State.Captured)
+            {
+                return;
+            }
             // 플레이어의 Update 이동이 끝난 뒤 같은 프레임의 실제 속도를 읽음
             if (alert != null && alert.HasPlayer == true)
             {
@@ -190,7 +370,21 @@ namespace MomsComing.CatAI
                 escapeFromPerch = state == State.Perching || (state == State.Watching && watchingOnPerch == true);
                 EnterState(State.Angry);
             }
-            else if (alert.IsWary == true && state != State.Watching && state != State.LyingDown)
+            else if (capture != null && capture.IsHoldingTreat == true && IsEatingTreat == false)
+            {
+                if (state == State.Perching || (state == State.Watching && watchingOnPerch == true))
+                {
+                    BeginMove(State.JumpingDown, approachPosition);
+                }
+                else if (state != State.ApproachingTreat)
+                {
+                    EnterState(State.ApproachingTreat);
+                    corners = System.Array.Empty<Vector3>();
+                    cornerIndex = 0;
+                    nextTreatPathTime = 0f;
+                }
+            }
+            else if (alert.IsWary == true && state != State.Watching && state != State.LyingDown && IsEatingTreat == false)
             {
                 BeginWatching(state == State.Perching);
             }
@@ -350,6 +544,63 @@ namespace MomsComing.CatAI
                 case State.Fleeing:
                     Flee(deltaTime);
                     break;
+
+                case State.ApproachingTreat:
+                    ApproachTreat(deltaTime);
+                    break;
+
+                case State.EatingTreat:
+                    if (stateTime >= eatingSeconds && alert.HasPlayer == true)
+                    {
+                        treatEffectUntil = Time.time + afterTreatSeconds;
+                    }
+                    if (stateTime >= eatingSeconds || alert.HasPlayer == false)
+                    {
+                        BeginNextWalk();
+                    }
+                    else
+                    {
+                        TurnTowards(alert.PlayerPosition - transform.position, deltaTime);
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 움직이는 플레이어에게 바닥 경로로 접근한 뒤 츄르를 받을 자리에서 기다리는 메서드
+        /// </summary>
+        private void ApproachTreat(float deltaTime)
+        {
+            if (capture.IsHoldingTreat == false || alert.HasPlayer == false)
+            {
+                BeginNextWalk();
+                return;
+            }
+            Vector3 target = alert.PlayerPosition;
+            bool targetMoved = (target - lastTreatTarget).sqrMagnitude >= 0.04f;
+            if (Time.time >= nextTreatPathTime && (targetMoved == true || corners.Length == 0))
+            {
+                nextTreatPathTime = Time.time + 0.3f;
+                lastTreatTarget = target;
+                NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+                corners = System.Array.Empty<Vector3>();
+                cornerIndex = 1;
+                if (NavMesh.SamplePosition(target, out NavMeshHit feet, 1.5f, filter) == true
+                    && TryGroundPath(feet.position, out corners) == true && corners.Length > 1)
+                {
+                    // 마지막 경로 구간에서 손이 닿는 만큼 물러서 플레이어와 겹치지 않게 함
+                    int last = corners.Length - 1;
+                    Vector3 stop = Vector3.MoveTowards(corners[last], corners[last - 1], 0.95f);
+                    if (capture.CanReachWithTreat(stop + Vector3.up * 0.3f) == true)
+                    {
+                        corners[last] = stop;
+                    }
+                }
+            }
+            if (Walk(deltaTime) == true)
+            {
+                currentSpeed = 0f;
+                TurnTowards(target - transform.position, deltaTime);
             }
         }
 
@@ -365,6 +616,8 @@ namespace MomsComing.CatAI
                 BeginNextWalk();
                 return;
             }
+            // 누울 때 한 번만 정해 프레임마다 포획 확률이 달라지지 않게 함
+            captureWindowStart = Random.Range(0.48f, 0.78f) * lyingRestSeconds;
             EnterState(State.LyingDown);
         }
 
@@ -385,6 +638,10 @@ namespace MomsComing.CatAI
             if (nextState == State.Angry && hiss != null)
             {
                 AudioSource.PlayClipAtPoint(hiss, transform.position, 0.75f);
+            }
+            if (nextState == State.Angry)
+            {
+                treatEffectUntil = 0f;
             }
             if (state == State.LyingDown)
             {
@@ -879,6 +1136,10 @@ namespace MomsComing.CatAI
             float speedLimit = walkSpeed;
             float speedIncrease = acceleration;
             float braking = deceleration;
+            if (state == State.ApproachingTreat)
+            {
+                speedLimit = treatApproachSpeed;
+            }
             if (state == State.Fleeing)
             {
                 speedLimit = fleeSpeed;
