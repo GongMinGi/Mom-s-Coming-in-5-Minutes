@@ -1,0 +1,60 @@
+using System;
+using UnityEngine;
+
+namespace Home
+{
+    // Suffixes match the nine individual objects in LivingRoomTrash.
+    public enum HouseholdItemId
+    {
+        None = 0,
+        TornSnackBag01 = 1, DentedCan02 = 2, CrumpledPaper03 = 3, BananaPeel04 = 4,
+        CrumpledPaper05 = 5, TornSnackBag06 = 6, DentedCan07 = 7, BananaPeel08 = 8,
+        CrumpledPaper09 = 9,
+        StripedTee = 10, SageShirt = 11, HoneyTee = 12, LilacDress = 13, CreamShirt = 14
+    }
+
+    /// <summary>Scene-local mapping. Never changes the source object or its interaction state.</summary>
+    [DisallowMultipleComponent]
+    public sealed class HouseholdItems : MonoBehaviour
+    {
+        public enum Shape { Paper, Can, Peel, Packet, FoldedClothes }
+
+        [Serializable]
+        internal sealed class Entry
+        {
+            public HouseholdItemId id;
+            public Transform source;
+            public GameObject displayModel;
+            public Shape shape;
+            [Min(.001f)] public float stackHeight;
+            [NonSerialized] public ItemReceiver owner;
+        }
+
+        [SerializeField] Entry[] items = Array.Empty<Entry>();
+        internal System.Collections.Generic.IReadOnlyList<Entry> Entries => items;
+
+        /// <summary>Resolve the actual scene object or one of its children, including inactive ones.</summary>
+        public bool TryGetId(Transform source, out HouseholdItemId id)
+        {
+            if (source != null)
+            {
+                foreach (var entry in items)
+                    if (entry.source != null && source.IsChildOf(entry.source))
+                    {
+                        id = entry.id;
+                        return true;
+                    }
+            }
+            id = HouseholdItemId.None;
+            return false;
+        }
+
+        internal Entry Find(HouseholdItemId id)
+        {
+            if (id != HouseholdItemId.None)
+                foreach (var entry in items)
+                    if (entry.id == id) return entry;
+            return null;
+        }
+    }
+}

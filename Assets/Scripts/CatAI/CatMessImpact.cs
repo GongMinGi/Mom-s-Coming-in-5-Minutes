@@ -10,6 +10,23 @@ namespace MomsComing.CatAI
     public sealed class CatMessImpact : MonoBehaviour
     {
         [SerializeField] private LayerMask propLayers;
+        [SerializeField] private Home.HousePlanters planters;
+
+        // Only check the occupied table slot. Held, balcony and already falling pots
+        // must never be pushed. Sweep between frames so a fast jump cannot skip contact.
+        public void CheckTable(Vector3 from, Vector3 to)
+        {
+            if (!planters || (planters.repair && planters.repair.Controller.IsActive)) return;
+            var pot = planters.At(0);
+            if (!pot || pot.IsReleased || !pot.intactCollider.enabled) return;
+            Vector3 start = from + Vector3.up * .28f;
+            Vector3 delta = to - from;
+            Vector3 center = pot.intactCollider.bounds.center;
+            float t = delta.sqrMagnitude > 0f ? Mathf.Clamp01(Vector3.Dot(center - start, delta) / delta.sqrMagnitude) : 0f;
+            Vector3 point = start + t * delta;
+            if ((pot.intactCollider.ClosestPoint(point) - point).sqrMagnitude <= bodyRadius * bodyRadius)
+                planters.KnockOffTable();
+        }
         [SerializeField, Min(0.01f)] private float bodyRadius = 0.29f;
         [SerializeField, Min(0f)] private float pushSpeed = 3.2f;
 

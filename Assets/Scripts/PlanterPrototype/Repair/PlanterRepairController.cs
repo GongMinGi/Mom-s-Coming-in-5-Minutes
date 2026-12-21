@@ -26,6 +26,7 @@ namespace MomsComing.PlanterPrototype
         private bool startAtGlueStageForTesting;
         [SerializeField, Tooltip("Table used to return the prepared shards when the glue test is cancelled.")]
         private PlanterPlacementSurface glueTestSurface;
+        [SerializeField] private Home.HouseRepair houseRepair;
 
         private PlanterPlacementSurface activeSurface;
         private BreakablePlanter subscribedPlanter;
@@ -35,12 +36,31 @@ namespace MomsComing.PlanterPrototype
         public PlanterRepairState State { get; private set; }
         public bool IsActive => State != PlanterRepairState.Inactive;
         public bool HasGlue => hasGlue;
+        private System.Action<bool> switchMode;
+        private System.Func<BreakablePlanter, bool> restoreShell;
+
+        // The house spawns its pots per round and owns the destination slot.
+        public void BindHouse(BreakablePlanter shell, System.Action<bool> mode,
+            System.Func<BreakablePlanter, bool> restore)
+        {
+            if (IsActive) throw new System.InvalidOperationException("Cannot replace a repair in progress");
+            planter = shell;
+            switchMode = mode;
+            restoreShell = restore;
+            SubscribeToPlanter();
+        }
 
         private void OnEnable() => SubscribeToPlanter();
 
         private void Start()
         {
             if (startAtGlueStageForTesting) QueueGlueTest();
+        }
+
+        private void Update()
+        {
+            if (startAtGlueStageForTesting && houseRepair && UnityEngine.InputSystem.Keyboard.current?.rKey.wasPressedThisFrame == true)
+                StartGlueStageForTesting();
         }
 
         private void SubscribeToPlanter()
@@ -75,6 +95,19 @@ namespace MomsComing.PlanterPrototype
         public void StartGlueStageForTesting()
         {
             if (!Application.isPlaying || !isActiveAndEnabled || preparingGlueTest) return;
+            // House owns the runtime shell, shared controls, bottle and table slots.
+            if (houseRepair)
+            {
+                if (!glueMinigame || !glueMinigame.IsReady || houseRepair.surface != glueTestSurface ||
+                    !houseRepair.PrepareGlueTest())
+                {
+                    Debug.LogWarning("House glue test requires an available player, repair table and planter.", this);
+                    return;
+                }
+                assembly.SnapAllPiecesForTesting();
+                EvaluateRepair();
+                return;
+            }
             if (planter == null || player == null || repairCamera == null || !repairCamera.IsReady ||
                 assembly == null || !assembly.IsReady || visual == null || view == null || collapse == null ||
                 glueMinigame == null || !glueMinigame.IsReady || glueTestSurface == null || !glueTestSurface.isActiveAndEnabled ||
@@ -129,7 +162,7 @@ namespace MomsComing.PlanterPrototype
         {
             if (!isActiveAndEnabled || IsActive || surface == null || !surface.CanRepair ||
                 planter == null || !planter.IsBroken || planter.ShardCount == 0 ||
-                player == null || repairCamera == null || !repairCamera.IsReady ||
+                (player == null && switchMode == null) || repairCamera == null || !repairCamera.IsReady ||
                 assembly == null || !assembly.IsReady || collapse == null || view == null || visual == null ||
                 (glueMinigame != null && !glueMinigame.IsReady))
                 return false;
@@ -142,7 +175,8 @@ namespace MomsComing.PlanterPrototype
             SubscribeToPlanter();
             activeSurface = surface;
             State = PlanterRepairState.Assembling;
-            player.SetRepairMode(true);
+            if (switchMode != null) switchMode(true);
+            else player.SetRepairMode(true);
             repairCamera.EnterRepair();
             assembly.Prepare(planter, shards);
             view.Show();
@@ -174,17 +208,16 @@ namespace MomsComing.PlanterPrototype
             {
                 State = PlanterRepairState.Gluing;
                 yield return glueMinigame.Run(view);
-                hasGlue = false;
+                if (glueMinigame.UsedGlue) hasGlue = false;
                 State = PlanterRepairState.Evaluating;
                 bool failed = glueMinigame.Outcome == PlanterGlueOutcome.Failed;
-                if (failed) glueMinigame.SetResultMessage("본드가 다 떨어졌다\n접합에 실패했다");
+                if (failed) glueMinigame.SetResultMessage(glueMinigame.StoppedEarly
+                    ? "접착이 부족해 화분이 무너졌다" : "본드가 다 떨어졌다\n접합에 실패했다");
                 yield return new WaitForSecondsRealtime(resultDelay);
                 if (failed)
                 {
                     glueMinigame.Clear();
-                    State = PlanterRepairState.Collapsing;
-                    yield return collapse.Collapse(assembly);
-                    ExitRepair();
+                    yield return CollapseAndExit();
                     yield break;
                 }
             }
@@ -201,7 +234,16 @@ namespace MomsComing.PlanterPrototype
         {
             view.ShowResult(message);
             yield return new WaitForSecondsRealtime(resultDelay);
+            yield return CollapseAndExit();
+        }
+
+        private IEnumerator CollapseAndExit()
+        {
             State = PlanterRepairState.Collapsing;
+            visual.ClearHighlight();
+            // A shard dragged to a screen corner is still on the camera's drag plane.
+            foreach (var piece in assembly.Pieces)
+                if (piece && piece.transform.parent == assembly.DraggingRoot) assembly.ReturnToPile(piece);
             yield return collapse.Collapse(assembly);
             ExitRepair();
         }
@@ -219,7 +261,8 @@ namespace MomsComing.PlanterPrototype
             for (int i = 0; i < restoredShards.Length; i++) restoredShards[i] = assembly.Pieces[i].Shard;
             // Disable temporary selection triggers before restoring the real collider hierarchy.
             assembly.Clear(glueMinigame == null || keepGlue);
-            if (!planter.CompleteRepair(repairedPose, resultModel))
+            bool restored = restoreShell != null ? restoreShell(planter) : planter.CompleteRepair(repairedPose, resultModel);
+            if (!restored)
             {
                 retainedGlue?.Dispose();
                 // Invalid/destroyed plant references must never strand frozen repair pieces.
@@ -248,7 +291,9 @@ namespace MomsComing.PlanterPrototype
 
         public void CancelRepair()
         {
-            if (State == PlanterRepairState.Assembling || State == PlanterRepairState.Gluing) AbortRepair();
+            // Esc resolves a live attempt. Scene shutdown and round reset use AbortRepair.
+            if (State == PlanterRepairState.Gluing) glueMinigame.FinishEarly();
+            else if (State == PlanterRepairState.Assembling) StartCoroutine(CollapseAndExit());
         }
 
         /// <summary>Call before external resets; also handles disabling/unloading mid-session.</summary>
@@ -273,7 +318,8 @@ namespace MomsComing.PlanterPrototype
             if (glueMinigame != null) glueMinigame.Clear();
             if (view != null) view.Hide();
             if (repairCamera != null) repairCamera.ExitRepair();
-            if (player != null) player.SetRepairMode(false);
+            if (switchMode != null) switchMode(false);
+            else if (player != null) player.SetRepairMode(false);
             activeSurface = null;
             State = PlanterRepairState.Inactive;
         }

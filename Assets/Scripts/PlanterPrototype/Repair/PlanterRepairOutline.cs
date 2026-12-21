@@ -62,6 +62,11 @@ namespace MomsComing.PlanterPrototype
             }
         }
 
+        // House FBXs use UV0 (exterior flag, -2) per face so a coloured glaze
+        // band does not split the outline. The prototype uses submesh zero.
+        internal static bool Exterior(Vector2[] mask, int vertex, int submesh)
+            => mask.Length > vertex && mask[vertex].y == -2f ? mask[vertex].x > .5f : submesh == 0;
+
         private void Build(Mesh mesh)
         {
             if (!mesh || !mesh.isReadable) return;
@@ -82,15 +87,18 @@ namespace MomsComing.PlanterPrototype
                 vertexIndices[i] = index;
             }
 
-            // Submesh zero contains the exterior. Interior/cut faces deliberately do
-            // not participate, so the outer fracture border remains a boundary.
-            int[] triangles = mesh.GetTriangles(0);
+            var mask = mesh.uv;
             var counts = new Dictionary<Edge, int>();
-            for (int i = 0; i + 2 < triangles.Length; i += 3)
+            for (int sub = 0; sub < mesh.subMeshCount; sub++)
             {
-                Count(new Edge(vertexIndices[triangles[i]], vertexIndices[triangles[i + 1]]), counts);
-                Count(new Edge(vertexIndices[triangles[i + 1]], vertexIndices[triangles[i + 2]]), counts);
-                Count(new Edge(vertexIndices[triangles[i + 2]], vertexIndices[triangles[i]]), counts);
+                int[] triangles = mesh.GetTriangles(sub);
+                for (int i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    if (!Exterior(mask, triangles[i], sub)) continue;
+                    Count(new Edge(vertexIndices[triangles[i]], vertexIndices[triangles[i + 1]]), counts);
+                    Count(new Edge(vertexIndices[triangles[i + 1]], vertexIndices[triangles[i + 2]]), counts);
+                    Count(new Edge(vertexIndices[triangles[i + 2]], vertexIndices[triangles[i]]), counts);
+                }
             }
             var neighbours = new Dictionary<int, List<int>>();
             foreach (var pair in counts)

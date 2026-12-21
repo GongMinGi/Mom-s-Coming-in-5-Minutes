@@ -55,6 +55,9 @@ namespace MomsComing.PlanterPrototype
 
         public bool IsReady => assembly && viewCamera && tableCenter && paint && glueView;
         public bool IsRunning { get; private set; }
+        public bool StoppedEarly { get; private set; }
+        public bool UsedGlue => !StoppedEarly || paint.HasPaint;
+        public void FinishEarly() => StoppedEarly = true;
         public float FinalCoverage01 { get; private set; }
         public bool RanOutOfGlue { get; private set; }
         public float RemainingSeconds { get; private set; }
@@ -73,6 +76,7 @@ namespace MomsComing.PlanterPrototype
 
         public IEnumerator Run(PlanterRepairView repairView)
         {
+            StoppedEarly = false;
             FinalCoverage01 = 0f;
             RanOutOfGlue = false;
             RemainingSeconds = Mathf.Max(.1f, timeLimit);
@@ -86,7 +90,7 @@ namespace MomsComing.PlanterPrototype
             Vector3 start = assembly.AssemblyRoot.position;
             float duration = Mathf.Max(moveDuration, instructionDuration);
             float elapsed = 0f;
-            while (elapsed < duration)
+            while (!StoppedEarly && elapsed < duration)
             {
                 float t = moveDuration <= 0f ? 1f : Mathf.Clamp01(elapsed / moveDuration);
                 assembly.SetRestingPosition(Vector3.Lerp(start, tableCenter.position, Mathf.SmoothStep(0f, 1f, t)));
@@ -101,7 +105,7 @@ namespace MomsComing.PlanterPrototype
             // The release that snapped the final shard must never count as a fresh squeeze.
             bool requireRelease = ReadPointer(out _, out _, out bool alreadyPressed, out _) && alreadyPressed;
             IsRunning = true;
-            while (RemainingSeconds > 0f && paint.Coverage01 < 1f)
+            while (!StoppedEarly && RemainingSeconds > 0f && paint.Coverage01 < 1f)
             {
                 if (Application.isFocused && ReadPointer(out Vector2 pointer, out Vector2 delta, out bool pressed, out bool rotating))
                 {
@@ -139,11 +143,11 @@ namespace MomsComing.PlanterPrototype
             }
             IsRunning = false;
             FinalCoverage01 = paint.Coverage01;
-            RanOutOfGlue = FinalCoverage01 < 1f;
+            RanOutOfGlue = !StoppedEarly && FinalCoverage01 < 1f;
             if (RanOutOfGlue) RemainingSeconds = 0f;
             glueView.UpdateProgress(FinalCoverage01, RemainingSeconds / Mathf.Max(.1f, timeLimit), RemainingSeconds);
             glueView.SetCursorVisible(false);
-            glueView.SetMessage(RanOutOfGlue ? "본드가 다 떨어졌다" : "본드 칠하기 완료!");
+            glueView.SetMessage(RanOutOfGlue ? "본드가 다 떨어졌다" : StoppedEarly ? "본드 작업 중단" : "본드 칠하기 완료!");
             paint.BreakStroke();
         }
 
