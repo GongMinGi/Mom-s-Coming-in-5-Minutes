@@ -4068,6 +4068,155 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.98, y: 0.325, z: 0.05399996}
   m_Center: {x: 0, y: 0, z: 0.88699996}
+--- !u!1001 &235632933
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 4.78
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2.56
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      propertyPath: m_Name
+      value: RobotVacuum
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 235632935}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 235632936}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 235632937}
+  m_SourcePrefab: {fileID: 100100000, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+--- !u!1 &235632934 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+  m_PrefabInstance: {fileID: 235632933}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &235632935
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235632934}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.274, y: 0.084, z: 0.274}
+  m_Center: {x: 0, y: 0.042, z: 0}
+--- !u!54 &235632936
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235632934}
+  serializedVersion: 5
+  m_Mass: 3
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 3
+--- !u!114 &235632937
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235632934}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef483a35e31e44048d79ef3be8468ffc, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Home.RobotVacuumDrive
+  route:
+  - {x: 4.78, y: 2.56}
+  - {x: -2.25, y: 2.56}
+  - {x: -2.25, y: 0.75}
+  - {x: 1.95, y: 0.75}
+  - {x: 1.95, y: 1.54}
+  - {x: -0.44, y: 1.54}
+  - {x: -0.44, y: 3.45}
+  - {x: 3.58, y: 3.45}
+  - {x: 3.58, y: 4.33}
+  - {x: 0.25, y: 4.33}
+  - {x: 0.25, y: 5.9}
+  - {x: 3.58, y: 5.9}
+  speed: 0.48
+  acceleration: 1.15
+  turnSpeed: 125
+  waitBeforeReverse: 1.25
+  brushRPM: 138
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -4078,3 +4227,4 @@ SceneRoots:
   - {fileID: 389037717}
   - {fileID: 1067715616}
   - {fileID: 1336829385}
+  - {fileID: 235632933}
