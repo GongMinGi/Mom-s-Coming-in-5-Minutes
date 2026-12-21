@@ -21,16 +21,17 @@ namespace MomsComing.PlanterPrototype
         /// Submesh 0 is the exterior; submesh 1 is the inside and exposed cuts.
         /// Each sector contains two planar facets and has an uneven fracture seam.
         /// </summary>
-        public static Mesh CreatePotShard(int sector, int band, int sectors = 8)
+        public static Mesh CreatePotShard(int sector, int band, int sectors = 8, int facetsPerSector = 2)
         {
             if (sectors < 3) throw new ArgumentOutOfRangeException(nameof(sectors));
             if (sector < 0 || sector >= sectors) throw new ArgumentOutOfRangeException(nameof(sector));
             if (band < 0 || band > 1) throw new ArgumentOutOfRangeException(nameof(band));
+            if (facetsPerSector < 1) throw new ArgumentOutOfRangeException(nameof(facetsPerSector));
 
             var mesh = new MeshWriter(2);
             float angle0 = sector * Mathf.PI * 2f / sectors;
             float angle1 = (sector + 1) * Mathf.PI * 2f / sectors;
-            const int facets = 2;
+            int facets = facetsPerSector;
 
             for (int facet = 0; facet < facets; facet++)
             {
