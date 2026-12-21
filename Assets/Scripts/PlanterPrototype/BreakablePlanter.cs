@@ -25,6 +25,7 @@ namespace MomsComing.PlanterPrototype
         public bool IsReleased { get; private set; }
         public int ShardCount => ceramicShards == null ? 0 : ceramicShards.Length;
         public float BrokenAt { get; private set; }
+        public event System.Action Resetting;
 
         private Vector3 startPosition;
         private Quaternion startRotation;
@@ -76,6 +77,11 @@ namespace MomsComing.PlanterPrototype
             plantPose = new PartPose(plantBody.transform);
             soilPose = new PartPose(looseSoil);
         }
+
+        /// <summary>파괴 전 조각의 로컬 위치와 회전을 반환한다.</summary>
+        public Pose GetOriginalShardPose(int index) { Initialize(); return new Pose(shardPoses[index].position, shardPoses[index].rotation); }
+        /// <summary>파괴 전 조각의 로컬 크기를 반환한다.</summary>
+        public Vector3 GetOriginalShardScale(int index) { Initialize(); return shardPoses[index].scale; }
 
         public void Release()
         {
@@ -156,16 +162,36 @@ namespace MomsComing.PlanterPrototype
         public void ResetPrototype()
         {
             Initialize();
+            // A reset may also come from an external scene tool, not just the FPS controller.
+            Resetting?.Invoke();
+            RestoreIntact(new Pose(startPosition, startRotation), true);
+        }
+
+        /// <summary>Restore the real planter at the assembly anchor, including plant and soil.</summary>
+        public bool CompleteRepair(Pose pose)
+        {
+            Initialize();
+            if (!IsBroken || body == null || intactCollider == null || plantBody == null || looseSoil == null)
+                return false;
+            RestoreIntact(pose, false);
+            return true;
+        }
+
+        private void RestoreIntact(Pose pose, bool removeCracks)
+        {
             spill.Clear();
             MakeDormant(body);
             for (int i = 0; i < ceramicShards.Length; i++)
             {
+                var interactable = ceramicShards[i].GetComponent<PlanterShardInteractable>();
+                if (interactable != null) interactable.ResetInteractionState();
+                if (removeCracks) PlanterRepairOutline.RemoveFrom(ceramicShards[i].transform);
                 MakeDormant(ceramicShards[i]);
                 SetColliders(ceramicShards[i], false);
             }
             MakeDormant(plantBody);
             SetColliders(plantBody, false);
-            transform.SetPositionAndRotation(startPosition, startRotation);
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
             for (int i = 0; i < ceramicShards.Length; i++)
                 shardPoses[i].Restore(ceramicShards[i].transform);
             plantPose.Restore(plantBody.transform);

@@ -29,6 +29,7 @@ namespace MomsComing.PlanterPrototype
         private GUIStyle buttonStyle;
         private Texture2D panelTexture;
         private Font interfaceFont;
+        private bool lookingBeforeRepair;
 
         private void Start()
         {
@@ -38,8 +39,26 @@ namespace MomsComing.PlanterPrototype
             SetLooking(firstPersonInteractionMode && Application.isFocused);
         }
 
+        public bool IsRepairMode { get; private set; }
+        /// <summary>수리 중 FPS 입력과 커서 잠금을 전환한다.</summary>
+        public void SetRepairMode(bool value)
+        {
+            if (value == IsRepairMode) return;
+            if (value) lookingBeforeRepair = looking;
+            IsRepairMode = value;
+            SetLooking(!value && lookingBeforeRepair && isActiveAndEnabled && Application.isFocused);
+        }
         private void Update()
         {
+            if (IsRepairMode)
+            {
+#if ENABLE_INPUT_SYSTEM
+                if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame) ResetPlanter();
+#else
+                if (Input.GetKeyDown(KeyCode.R)) ResetPlanter();
+#endif
+                return;
+            }
 #if ENABLE_INPUT_SYSTEM
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
@@ -120,6 +139,13 @@ namespace MomsComing.PlanterPrototype
         {
             if (interaction != null) interaction.ResetInteraction();
             planter.ResetPrototype();
+            if (interaction != null && interaction.gluePickups != null)
+                foreach (PlanterGluePickup pickup in interaction.gluePickups)
+                    if (pickup != null)
+                    {
+                        pickup.ResetPickup();
+                        if (pickup.repair != null) pickup.repair.SetHasGlue(false);
+                    }
         }
 
         private void Move(Vector2 input)
@@ -148,8 +174,7 @@ namespace MomsComing.PlanterPrototype
         private void InitializeStyles()
         {
             if (titleStyle != null) return;
-            if (!firstPersonInteractionMode)
-                interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 18);
+            interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 18);
             titleStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 25, fontStyle = FontStyle.Bold };
             titleStyle.normal.textColor = new Color(0.98f, 0.94f, 0.84f);
             labelStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 15 };
@@ -164,6 +189,7 @@ namespace MomsComing.PlanterPrototype
 
         private void OnGUI()
         {
+            if(IsRepairMode) return;
             InitializeStyles();
             float scale = Mathf.Clamp(Screen.width / 1280f, 0.6f, 1.5f);
             Matrix4x4 previous = GUI.matrix;
@@ -195,16 +221,17 @@ namespace MomsComing.PlanterPrototype
 
         private void DrawInteractionInstructions()
         {
-            GUI.DrawTexture(new Rect(20, 20, 330, 155), panelTexture);
+            GUI.DrawTexture(new Rect(20, 20, 370, 180), panelTexture);
             GUI.Label(new Rect(34, 29, 302, 22), "MOM'S COMING IN 5 MINUTES", smallStyle);
             GUI.Label(new Rect(32, 50, 306, 36), "Broken planter", titleStyle);
             string state = !planter.IsReleased ? "Press SPACE to drop the planter" :
                 !planter.IsBroken ? "Planter falling..." : "Aim at a fragment and press E to pick up";
             GUI.Label(new Rect(34, 90, 302, 22), state, smallStyle);
             GUI.Label(new Rect(34, 113, 302, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
-            GUI.Label(new Rect(34, 135, 302, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
+            GUI.Label(new Rect(34, 135, 340, 20), "테이블: Enter 수리  |  본드 병: E 줍기", smallStyle);
+            GUI.Label(new Rect(34, 158, 340, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
             if (Cursor.lockState != CursorLockMode.Locked)
-                GUI.Label(new Rect(20, 181, 360, 24), "Click the game view to continue", labelStyle);
+                GUI.Label(new Rect(20, 206, 360, 24), "Click the game view to continue", labelStyle);
         }
 
         private void OnApplicationFocus(bool focus)
