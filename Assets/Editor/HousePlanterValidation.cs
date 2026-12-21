@@ -154,6 +154,17 @@ public sealed class HousePlanterValidation
         Check(glue.RanOutOfGlue && !glue.StoppedEarly && !ctrl.HasGlue && repair.house.planters.Hero.IsBroken &&
             repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic), "timeout collapse");
         Debug.Log("HOUSE_GLUE_TIMEOUT_PASS");
+
+        // Reproduce the unload order where Cinemachine disappears before OnDisable aborts repair.
+        ctrl.StartGlueStageForTesting();
+        Check(ctrl.IsActive && repair.cameraBrain && !repair.cameraBrain.enabled, "repair before teardown");
+        Object.Destroy(repair.cameraBrain);
+        yield return null;
+        Check(!repair.cameraBrain && ctrl.IsActive, "camera destroyed during repair");
+        ctrl.enabled = false;
+        Check(!ctrl.IsActive && !repair.house.IntroActive && repair.movement.enabled && !cam.orthographic,
+            "restore surviving controls after camera brain destruction");
+        Debug.Log("HOUSE_REPAIR_TEARDOWN_PASS");
     }
 
     void Tick()

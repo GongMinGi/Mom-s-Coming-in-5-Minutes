@@ -246,20 +246,24 @@ namespace Home
         {
             if (active)
             {
-                wasMoving = movement.enabled;
-                wasTracking = cameraBrain.enabled;
-                wasLocked = inputs.cursorLocked;
-                wasLooking = inputs.cursorInputForLook;
+                wasMoving = movement && movement.enabled;
+                wasTracking = cameraBrain && cameraBrain.enabled;
+                wasLocked = inputs && inputs.cursorLocked;
+                wasLooking = inputs && inputs.cursorInputForLook;
                 wasVisible = Cursor.visible;
                 previousLock = Cursor.lockState;
             }
-            house.IntroActive = active;
-            movement.enabled = !active && wasMoving;
-            cameraBrain.enabled = !active && wasTracking;
-            inputs.cursorLocked = !active && wasLocked;
-            inputs.cursorInputForLook = !active && wasLooking;
-            inputs.look = Vector2.zero;
-            inputs.jump = false;
+            // During scene teardown the camera or player may be destroyed before the repair controller.
+            if (house) house.IntroActive = active;
+            if (movement) movement.enabled = !active && wasMoving;
+            if (cameraBrain) cameraBrain.enabled = !active && wasTracking;
+            if (inputs)
+            {
+                inputs.cursorLocked = !active && wasLocked;
+                inputs.cursorInputForLook = !active && wasLooking;
+                inputs.look = Vector2.zero;
+                inputs.jump = false;
+            }
             Cursor.lockState = active ? CursorLockMode.None : previousLock;
             Cursor.visible = active || wasVisible;
             ClearFocus();
