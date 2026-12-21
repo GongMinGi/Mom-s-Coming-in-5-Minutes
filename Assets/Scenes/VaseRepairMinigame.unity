@@ -6283,7 +6283,7 @@ MonoBehaviour:
   visual: {fileID: 2049364948}
   pieceLayer:
     serializedVersion: 2
-    m_Bits: 1024
+    m_Bits: 4096
   rotationSensitivity: 0.3
   dragThreshold: 5
 --- !u!114 &2049364950
