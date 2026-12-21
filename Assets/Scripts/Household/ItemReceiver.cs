@@ -47,6 +47,7 @@ namespace Home
             entry.owner = this;
             contents.Add((entry, display.transform));
             Arrange();
+            RecordTidying(entry);
             ContentsChanged?.Invoke(this);
             return true;
         }
@@ -65,12 +66,23 @@ namespace Home
                 part.item.owner = target;
                 part.display.SetParent(target.transform, false);
                 target.contents.Add(part);
+                target.RecordTidying(part.item);
             }
             contents.Clear();
             target.Arrange();
             ContentsChanged?.Invoke(this);
             target.ContentsChanged?.Invoke(target);
             return true;
+        }
+
+        private void RecordTidying(HouseholdItems.Entry item)
+        {
+            // Sweeping into a dustpan and emptying it are separate steps. Award the
+            // cleanup only when the trash reaches the bin, once for this scene item.
+            if (kind == ReceiverKind.Dustpan) return;
+            int reduction = kind == ReceiverKind.LaundryBasket ? 3 : 2;
+            string actionId = $"tidy:{catalog.GetEntityId()}:{(int)item.id}";
+            MomsComing.MomAI.GameplaySuspicionManager.Instance?.RecordAction(actionId, -reduction);
         }
 
         /// <summary>Reset display and ownership only. The caller restores the world items.</summary>

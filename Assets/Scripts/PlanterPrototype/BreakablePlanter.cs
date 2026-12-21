@@ -214,6 +214,7 @@ namespace MomsComing.PlanterPrototype
                 looseSoil.localScale = new Vector3(0.6f, 0.45f, 0.6f);
             }
             spill.Begin(outlet ? outlet : transform, looseSoil, plantBody ? plantBody.linearVelocity : velocity);
+            MomsComing.MomAI.GameplaySuspicionManager.Instance?.AddSuspicion(60, "화분 파손");
             Fractured?.Invoke(this);
         }
 
@@ -266,6 +267,7 @@ namespace MomsComing.PlanterPrototype
                 return false;
             RestoreIntact(pose, false);
             if (appearancePrefab != null) ApplyRepairAppearance(appearancePrefab);
+            MomsComing.MomAI.GameplaySuspicionManager.Instance?.ReduceSuspicion(35, "화분 수리 완료");
             return true;
         }
 

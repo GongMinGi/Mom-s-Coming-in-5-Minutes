@@ -1,0 +1,317 @@
+using System.Collections;
+using Home;
+using MomsComing.PlanterPrototype;
+using StarterAssets;
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace MomsComing.MomAI
+{
+    /// <summary>One house round: accident, incoming message, five minutes, entrance and conversation.</summary>
+    [DefaultExecutionOrder(150), DisallowMultipleComponent]
+    public sealed class HouseMomSequence : MonoBehaviour
+    {
+        [Header("House references (resolved from the scene when empty)")]
+        public HousePlanters planters;
+        public HouseRepair repair;
+        public HouseOpenings openings;
+        public GameObject momPrefab;
+        public MomCinematicDialogueView dialogue;
+        [Header("Entrance blocking, in world coordinates")]
+        public bool automaticEntrancePositions = true;
+        public Vector3 playerWaitingPosition = new Vector3(0, 0, 0);
+        public Vector3 momOutsidePosition = new Vector3(0, 0, 0);
+        public Vector3 momInsidePosition = new Vector3(0, 0, 0);
+        [Min(.1f)] public float walkSpeed = 1.15f;
+        public bool promptApiKeyOnStart = true;
+        public bool showTestingControls = true;
+        public PlanterCountdown countdown = new PlanterCountdown();
+
+        public bool ArrivalStarted { get; private set; }
+        public bool MomEntered { get; private set; }
+        public int FinalSuspicion { get; private set; }
+        public GameObject MomInstance => mom;
+
+        PlanterCountdownView clockView;
+        GameObject mom;
+        Animator animator;
+        BreakablePlanter roundHero;
+        bool ownsControls, wasMoving, wasTracking, wasLooking, wasCursorLocked, wasVisible;
+        bool windowWasOpened, vacuumWasRun, pausedForKey;
+        CursorLockMode previousLock;
+        Vector3 vacuumHome;
+        RobotVacuumDrive vacuum;
+        readonly System.Collections.Generic.List<Renderer> hiddenCarriedRenderers = new();
+        readonly System.Collections.Generic.List<MomsComing.CatAI.CatCapture> pausedCaptures = new();
+        float previousTimeScale = 1f;
+
+        void Start()
+        {
+            if (!planters) planters = FindAnyObjectByType<HousePlanters>();
+            if (!repair && planters) repair = planters.repair;
+            if (!openings) openings = FindAnyObjectByType<HouseOpenings>();
+            if (!dialogue) dialogue = GetComponent<MomCinematicDialogueView>();
+            if (!dialogue) dialogue = gameObject.AddComponent<MomCinematicDialogueView>();
+            if (!planters || !repair || !openings || !openings.Entrance || !momPrefab)
+            {
+                Debug.LogError("HouseMomSequence requires the house, repair controls, entrance and Mom_Expressions prefab.", this);
+                enabled = false;
+                return;
+            }
+            _ = GameplaySuspicionManager.Instance;
+            if (automaticEntrancePositions) ResolveEntrancePositions();
+            clockView = new PlanterCountdownView(gameObject);
+            mom = Instantiate(momPrefab, momOutsidePosition, Quaternion.identity, transform);
+            mom.name = "Mom · entrance and conversation";
+            animator = mom.GetComponentInChildren<Animator>();
+            if (animator) animator.applyRootMotion = false;
+            mom.SetActive(false);
+            vacuum = FindAnyObjectByType<RobotVacuumDrive>();
+            if (vacuum) vacuumHome = vacuum.transform.position;
+            roundHero = planters.Hero;
+            if (promptApiKeyOnStart)
+            {
+                BlockGameplay(true);
+                dialogue.ShowApiKeyPrompt();
+                PauseForKey(true);
+            }
+        }
+
+        void Update()
+        {
+            if (clockView == null) return;
+#if ENABLE_INPUT_SYSTEM
+            var keys = Keyboard.current;
+            if (keys?.f9Key.wasPressedThisFrame == true) FinishCountdownNow();
+#if UNITY_EDITOR || DEBUG
+            if (!ArrivalStarted && countdown.InIntro && keys?.f8Key.wasPressedThisFrame == true)
+            {
+                countdown.SkipIntro(Time.realtimeSinceStartupAsDouble);
+                clockView.StopNotification();
+            }
+#endif
+#else
+            if (Input.GetKeyDown(KeyCode.F9)) FinishCountdownNow();
+#endif
+            if (ArrivalStarted)
+            {
+                PauseForKey(false);
+                BlockGameplay(true);
+                return;
+            }
+            // RestartRound replaces the runtime hero; repairs keep the same hero and clock.
+            if (roundHero != planters.Hero)
+            {
+                roundHero = planters.Hero;
+                countdown.Reset();
+                clockView.StopNotification();
+                windowWasOpened = vacuumWasRun = false;
+            }
+            if (openings.LivingWindow && openings.LivingWindow.IsOpen) windowWasOpened = true;
+            if (vacuum && (vacuum.transform.position - vacuumHome).sqrMagnitude > .04f) vacuumWasRun = true;
+            bool keyPrompt = dialogue.IsKeyPromptVisible;
+            PauseForKey(keyPrompt);
+            if (!keyPrompt && (countdown.Current != PlanterCountdown.Phase.Waiting || (roundHero && roundHero.IsBroken)))
+            {
+                var before = countdown.Current;
+                countdown.Tick(Time.realtimeSinceStartupAsDouble);
+                if (before != PlanterCountdown.Phase.Message && countdown.Current == PlanterCountdown.Phase.Message)
+                    clockView.Notify();
+            }
+            if (countdown.IsExpired)
+            {
+                StartArrival();
+                return;
+            }
+            BlockGameplay(keyPrompt || countdown.InIntro);
+        }
+
+        void ResolveEntrancePositions()
+        {
+            var entrance = openings.Entrance;
+            entrance.SetOpen(false, true);
+            var panel = entrance.panels[0].part;
+            var renderer = panel.GetComponentInChildren<Renderer>();
+            Vector3 threshold = renderer ? renderer.bounds.center : panel.position;
+            float floor = repair.movement.transform.position.y;
+            threshold.y = floor;
+            // Use the closed door's thin horizontal axis: FBX local axes use Blender's Z-up.
+            Vector3 inward;
+            if (renderer)
+            {
+                var size = renderer.bounds.size;
+                inward = size.x < size.z ? Vector3.right : Vector3.forward;
+                if (Vector3.Dot(inward, planters.table.position - threshold) < 0) inward = -inward;
+            }
+            else
+                inward = Vector3.ProjectOnPlane(planters.table.position - threshold, Vector3.up).normalized;
+            playerWaitingPosition = threshold + inward * 2.8f;
+            momOutsidePosition = threshold - inward * 1.25f;
+            momInsidePosition = threshold + inward * .85f;
+        }
+
+        /// <summary>Available from F9, the on-screen button, UnityEvents and the component context menu.</summary>
+        [ContextMenu("Finish Countdown Now (F9)")]
+        public void FinishCountdownNow()
+        {
+            if (!Application.isPlaying || ArrivalStarted) return;
+            if (planters) roundHero = planters.Hero;
+            countdown.FinishNow();
+            clockView?.StopNotification();
+        }
+
+        void StartArrival()
+        {
+            if (ArrivalStarted) return;
+            ArrivalStarted = true;
+            FinalSuspicion = GameplaySuspicionManager.Instance.CaptureForConversation();
+            // Aborting restores the repair camera and controls before entrance takes ownership.
+            if (repair.Controller.IsActive) repair.Controller.AbortRepair();
+            foreach (var capture in FindObjectsByType<MomsComing.CatAI.CatCapture>(FindObjectsInactive.Exclude))
+                if (capture.enabled)
+                {
+                    pausedCaptures.Add(capture);
+                    capture.enabled = false;
+                }
+            BlockGameplay(false);
+            PauseForKey(false);
+            var snapshot = HouseMomStateCapture.Capture(planters, repair, openings, vacuum, vacuumHome,
+                windowWasOpened, vacuumWasRun);
+            dialogue.Configure(snapshot, FinalSuspicion);
+            BlockGameplay(true);
+            var character = repair.movement.GetComponent<CharacterController>();
+            bool enabledBefore = character && character.enabled;
+            if (character) character.enabled = false;
+            var root = repair.movement.transform;
+            Vector3 door = (momOutsidePosition + momInsidePosition) * .5f;
+            Vector3 direction = door - playerWaitingPosition;
+            direction.y = 0;
+            root.SetPositionAndRotation(playerWaitingPosition, Quaternion.LookRotation(direction));
+            if (character) character.enabled = enabledBefore;
+            // The entrance camera is fixed, so neither Cinemachine damping nor stale mouse input can turn it.
+            Camera camera = repair.house.viewCamera;
+            foreach (var carried in camera.GetComponentsInChildren<Renderer>())
+                if (carried.enabled)
+                {
+                    hiddenCarriedRenderers.Add(carried);
+                    carried.enabled = false;
+                }
+            camera.orthographic = false;
+            Vector3 eye = playerWaitingPosition + Vector3.up * 1.55f;
+            camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(door + Vector3.up * 1.45f - eye));
+            Physics.SyncTransforms();
+            StartCoroutine(EnterHouse());
+        }
+
+        IEnumerator EnterHouse()
+        {
+            var entrance = openings.Entrance;
+            entrance.SetOpen(false, true);
+            entrance.shortcut = UnityEngine.InputSystem.Key.None;
+            dialogue.SetSubtitle("[현관문 잠금이 풀리는 소리]");
+            yield return new WaitForSecondsRealtime(.65f);
+            entrance.Open();
+            // Let the leaf clear the doorway before the character crosses its plane.
+            while (entrance.IsMoving) yield return null;
+            mom.transform.SetPositionAndRotation(momOutsidePosition,
+                Quaternion.LookRotation(momInsidePosition - momOutsidePosition));
+            mom.SetActive(true);
+            if (animator)
+            {
+                animator.speed = 1f;
+                animator.Play("Walk", 0, 0);
+            }
+            dialogue.SetSubtitle("엄마  ·  엄마 왔다~");
+            while (Vector3.Distance(mom.transform.position, momInsidePosition) > .015f)
+            {
+                mom.transform.position = Vector3.MoveTowards(mom.transform.position, momInsidePosition,
+                    walkSpeed * Time.unscaledDeltaTime);
+                yield return null;
+            }
+            Vector3 towardPlayer = playerWaitingPosition - mom.transform.position;
+            towardPlayer.y = 0;
+            Quaternion facing = Quaternion.LookRotation(towardPlayer);
+            while (Quaternion.Angle(mom.transform.rotation, facing) > 1f)
+            {
+                mom.transform.rotation = Quaternion.RotateTowards(mom.transform.rotation, facing,
+                    220f * Time.unscaledDeltaTime);
+                yield return null;
+            }
+            // The supplied controller has no idle state: its standing gesture settles at its last pose.
+            if (animator) animator.CrossFadeInFixedTime(FinalSuspicion >= 50 ? "AngryPoint" : "Threatening", .2f);
+            entrance.Close();
+            MomEntered = true;
+            yield return new WaitForSecondsRealtime(.45f);
+            dialogue.BeginConversation();
+        }
+
+        void PauseForKey(bool value)
+        {
+            if (pausedForKey == value) return;
+            pausedForKey = value;
+            if (value) { previousTimeScale = Time.timeScale; Time.timeScale = 0; }
+            else Time.timeScale = previousTimeScale;
+        }
+
+        void BlockGameplay(bool block)
+        {
+            if (!repair || (!block && !ownsControls)) return;
+            var inputs = repair.inputs;
+            if (block && !ownsControls)
+            {
+                wasMoving = repair.movement && repair.movement.enabled;
+                wasTracking = repair.cameraBrain && repair.cameraBrain.enabled;
+                wasCursorLocked = inputs && inputs.cursorLocked;
+                wasLooking = inputs && inputs.cursorInputForLook;
+                wasVisible = Cursor.visible;
+                previousLock = Cursor.lockState;
+            }
+            ownsControls = block;
+            if (repair.movement) repair.movement.enabled = !block && wasMoving;
+            if (repair.cameraBrain) repair.cameraBrain.enabled = !block && wasTracking;
+            if (repair.house) repair.house.IntroActive = block;
+            if (inputs)
+            {
+                inputs.cursorLocked = !block && wasCursorLocked;
+                inputs.cursorInputForLook = !block && wasLooking;
+                inputs.move = inputs.look = Vector2.zero;
+                inputs.jump = inputs.sprint = false;
+            }
+            Cursor.lockState = block ? CursorLockMode.None : previousLock;
+            Cursor.visible = block || wasVisible;
+        }
+
+        void OnGUI()
+        {
+            if (!ArrivalStarted) clockView?.Draw(countdown);
+            if (!showTestingControls || ArrivalStarted) return;
+            var oldColor = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(.60f, .91f, .76f);
+            float debugY = countdown.InIntro ? 60f * Mathf.Min(Screen.width / 900f, Screen.height / 720f) : 18f;
+            if (GUI.Button(new Rect(Screen.width - 210, debugY, 192, 34), "DEV   F9   →   00:00")) FinishCountdownNow();
+            GUI.backgroundColor = oldColor;
+        }
+
+        void OnDisable()
+        {
+            StopAllCoroutines();
+            PauseForKey(false);
+            BlockGameplay(false);
+            foreach (var carried in hiddenCarriedRenderers)
+                if (carried) carried.enabled = true;
+            hiddenCarriedRenderers.Clear();
+            foreach (var capture in pausedCaptures)
+                if (capture) capture.enabled = true;
+            pausedCaptures.Clear();
+            clockView?.StopNotification();
+        }
+
+        void OnDestroy()
+        {
+            clockView?.Dispose();
+            if (mom) Destroy(mom);
+        }
+    }
+}
