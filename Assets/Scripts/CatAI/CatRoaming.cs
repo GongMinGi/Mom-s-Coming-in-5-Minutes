@@ -125,7 +125,7 @@ namespace MomsComing.CatAI
 
         [SerializeField, Min(0.1f)] private float watchSpeed = 0.75f;
         [SerializeField, Min(0f)] private float minimumFleeSeconds = 7f;
-        [SerializeField] private AudioClip hiss;
+        [SerializeField] private string hissKey = "Cat.Hiss";
         [SerializeField] private CatMessImpact messImpact;
 
         private bool angerPending;
@@ -659,9 +659,9 @@ namespace MomsComing.CatAI
                 modelRoot.localScale = standingScale;
                 modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
             }
-            if (nextState == State.Angry && hiss != null)
+            if (nextState == State.Angry && !string.IsNullOrEmpty(hissKey))
             {
-                AudioSource.PlayClipAtPoint(hiss, transform.position, 0.75f);
+                SoundManager.Instance?.PlayBankSFX(hissKey, gameObject);
             }
             if (nextState == State.Angry)
             {
