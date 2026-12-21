@@ -27,6 +27,7 @@ namespace MomsComing.PlanterPrototype
         public PlanterShardInteractable FocusedShard { get; private set; }
         public PlanterPlacementSurface FocusedSurface { get; private set; }
         public string FocusPrompt { get; private set; } = string.Empty;
+        public bool IntroActive { get; internal set; }
 
         public PlanterPlacementSurface FocusedRepairSurface { get; private set; }
         public PlanterGluePickup FocusedGlue { get; private set; }
@@ -36,7 +37,7 @@ namespace MomsComing.PlanterPrototype
 
         private void Update()
         {
-            if (Cursor.lockState != CursorLockMode.Locked)
+            if (IntroActive || Cursor.lockState != CursorLockMode.Locked)
             {
                 ClearFocus();
                 return;
@@ -65,6 +66,7 @@ namespace MomsComing.PlanterPrototype
         public bool ResolveFocus(Ray ray)
         {
             ClearFocus();
+            if (IntroActive) return false;
             RaycastHit[] hits = Physics.RaycastAll(ray, interactionDistance, interactionMask, QueryTriggerInteraction.Collide);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (RaycastHit hit in hits)
@@ -231,7 +233,7 @@ namespace MomsComing.PlanterPrototype
 
         private void OnGUI()
         {
-            if (Cursor.lockState != CursorLockMode.Locked || viewCamera == null) return;
+            if (IntroActive || Cursor.lockState != CursorLockMode.Locked || viewCamera == null) return;
             if (dotTexture == null) CreateDot();
             if (promptStyle == null)
             {

@@ -18,6 +18,9 @@ namespace MomsComing.PlanterPrototype
         [Header("Fragment interaction scene")]
         public bool firstPersonInteractionMode;
         public PlanterInteractionController interaction;
+        public PlanterCountdown countdown = new PlanterCountdown();
+
+        private PlanterCountdownView countdownView;
 
         private float yaw;
         private float pitch;
@@ -36,6 +39,11 @@ namespace MomsComing.PlanterPrototype
             yaw = player.transform.eulerAngles.y;
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
             if (interaction == null) interaction = GetComponent<PlanterInteractionController>();
+            if (firstPersonInteractionMode)
+            {
+                countdownView = new PlanterCountdownView(gameObject);
+                planter.Resetting += ResetCountdown;
+            }
             SetLooking(firstPersonInteractionMode && Application.isFocused);
         }
 
@@ -50,6 +58,15 @@ namespace MomsComing.PlanterPrototype
         }
         private void Update()
         {
+            // Repair restores the pot without starting a new round. Only a reset clears the clock.
+            if (firstPersonInteractionMode && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
+            {
+                var previous = countdown.Current;
+                countdown.Tick(Time.realtimeSinceStartupAsDouble);
+                if (previous == PlanterCountdown.Phase.Reaction && countdown.Current == PlanterCountdown.Phase.Message)
+                    countdownView.Notify();
+                interaction.IntroActive = countdown.InIntro;
+            }
             if (IsRepairMode)
             {
 #if ENABLE_INPUT_SYSTEM
@@ -102,6 +119,11 @@ namespace MomsComing.PlanterPrototype
                 SetLooking(false);
                 return;
             }
+            if (keys != null && keys.rKey.wasPressedThisFrame)
+            {
+                ResetPlanter();
+                return;
+            }
             if (keys != null && keys.escapeKey.wasPressedThisFrame)
             {
                 SetLooking(false);
@@ -114,11 +136,11 @@ namespace MomsComing.PlanterPrototype
                 return;
             }
 
+            if (countdown.InIntro) return;
             Vector2 movement = Vector2.zero;
             if (keys != null)
             {
                 if (keys.spaceKey.wasPressedThisFrame) planter.Release();
-                if (keys.rKey.wasPressedThisFrame) ResetPlanter();
                 if (keys.tabKey.wasPressedThisFrame) SetSlowMotion(!slowMotion);
                 movement = new Vector2(
                     (keys.dKey.isPressed ? 1f : 0f) - (keys.aKey.isPressed ? 1f : 0f),
@@ -146,6 +168,13 @@ namespace MomsComing.PlanterPrototype
                         pickup.ResetPickup();
                         if (pickup.repair != null) pickup.repair.SetHasGlue(false);
                     }
+        }
+
+        private void ResetCountdown()
+        {
+            countdown.Reset();
+            countdownView?.StopNotification();
+            if (interaction != null) interaction.IntroActive = false;
         }
 
         private void Move(Vector2 input)
@@ -189,7 +218,8 @@ namespace MomsComing.PlanterPrototype
 
         private void OnGUI()
         {
-            if(IsRepairMode) return;
+            countdownView?.Draw(countdown);
+            if (IsRepairMode || countdown.InIntro) return;
             InitializeStyles();
             float scale = Mathf.Clamp(Screen.width / 1280f, 0.6f, 1.5f);
             Matrix4x4 previous = GUI.matrix;
@@ -221,17 +251,18 @@ namespace MomsComing.PlanterPrototype
 
         private void DrawInteractionInstructions()
         {
-            GUI.DrawTexture(new Rect(20, 20, 370, 180), panelTexture);
-            GUI.Label(new Rect(34, 29, 302, 22), "MOM'S COMING IN 5 MINUTES", smallStyle);
-            GUI.Label(new Rect(32, 50, 306, 36), "Broken planter", titleStyle);
+            bool repair = interaction != null && interaction.gluePickups.Length > 0;
+            float panelHeight = repair ? 155 : 132;
+            GUI.DrawTexture(new Rect(20, 20, 340, panelHeight), panelTexture);
+            GUI.Label(new Rect(32, 28, 306, 36), "Broken planter", titleStyle);
             string state = !planter.IsReleased ? "Press SPACE to drop the planter" :
                 !planter.IsBroken ? "Planter falling..." : "Aim at a fragment and press E to pick up";
-            GUI.Label(new Rect(34, 90, 302, 22), state, smallStyle);
-            GUI.Label(new Rect(34, 113, 302, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
-            GUI.Label(new Rect(34, 135, 340, 20), "테이블: Enter 수리  |  본드 병: E 줍기", smallStyle);
-            GUI.Label(new Rect(34, 158, 340, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
+            GUI.Label(new Rect(34, 65, 310, 22), state, smallStyle);
+            GUI.Label(new Rect(34, 88, 310, 20), "WASD Move   |   Mouse Look   |   E Interact", smallStyle);
+            if (repair) GUI.Label(new Rect(34, 111, 310, 20), "테이블: Enter 수리  |  본드 병: E 줍기", smallStyle);
+            GUI.Label(new Rect(34, panelHeight - 21, 310, 20), "R Reset   |   TAB Slow motion   |   ESC Cursor", smallStyle);
             if (Cursor.lockState != CursorLockMode.Locked)
-                GUI.Label(new Rect(20, 206, 360, 24), "Click the game view to continue", labelStyle);
+                GUI.Label(new Rect(20, panelHeight + 26, 360, 24), "Click the game view to continue", labelStyle);
         }
 
         private void OnApplicationFocus(bool focus)
@@ -241,6 +272,8 @@ namespace MomsComing.PlanterPrototype
 
         private void OnDisable()
         {
+            if (interaction != null) interaction.IntroActive = false;
+            countdownView?.StopNotification();
             Time.timeScale = 1f;
             Time.fixedDeltaTime = 0.02f;
             SetLooking(false);
@@ -248,6 +281,8 @@ namespace MomsComing.PlanterPrototype
 
         private void OnDestroy()
         {
+            if (planter != null) planter.Resetting -= ResetCountdown;
+            countdownView?.Dispose();
             if (panelTexture != null) Destroy(panelTexture);
             if (interfaceFont != null) Destroy(interfaceFont);
         }

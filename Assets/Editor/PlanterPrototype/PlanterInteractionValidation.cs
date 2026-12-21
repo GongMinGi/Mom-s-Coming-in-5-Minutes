@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using Phase = MomsComing.PlanterPrototype.PlanterCountdown.Phase;
 
 namespace MomsComing.PlanterPrototype.Editor
 {
@@ -38,6 +40,8 @@ namespace MomsComing.PlanterPrototype.Editor
         {
             if (EditorApplication.isPlaying)
                 throw new InvalidOperationException("Stop Play mode before starting interaction validation.");
+            if (Application.isBatchMode)
+                EditorSceneManager.OpenScene(PlanterInteractionSceneBuilder.ScenePath);
             Directory.CreateDirectory(Output);
             File.Delete(Path.Combine(Output, "failure.txt"));
             File.Delete(Path.Combine(Output, "validation.json"));
@@ -55,43 +59,75 @@ namespace MomsComing.PlanterPrototype.Editor
             {
                 RequireTimeout();
                 if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
-                var interaction = Object.FindFirstObjectByType<PlanterInteractionController>();
+                var interaction = Object.FindAnyObjectByType<PlanterInteractionController>();
                 if (interaction == null)
                 {
                     if (Time.time > 0.4f) throw new InvalidOperationException("Configure VaseModifying interactions before validating.");
                     return;
                 }
                 BreakablePlanter planter = interaction.planter;
+                var demo = interaction.GetComponent<PlanterDemoController>();
+                PlanterCountdown clock = demo.countdown;
                 int stage = SessionState.GetInt(Key + ".Stage", 0);
                 if (stage == 0 && Time.time > 0.4f)
                 {
                     CheckInitialScene(interaction);
+                    Require(clock.Current == Phase.Waiting, "No countdown before impact.");
+                    CheckClock();
                     planter.Release();
                     SessionState.SetInt(Key + ".Stage", 1);
                 }
-                else if (stage == 1 && planter.IsBroken && Time.time - planter.BrokenAt > 3f)
+                else if (stage == 1 && clock.Current == Phase.Reaction && clock.Progress > 0.25f)
                 {
-                    CheckFracture(interaction);
-                    var demo = Object.FindFirstObjectByType<PlanterDemoController>();
-                    if (demo != null) demo.enabled = false;
-                    ExerciseInteraction(interaction);
-                    interaction.ResetInteraction();
-                    planter.ResetPrototype();
-                    CheckReset(interaction);
-                    planter.Release();
+                    Require(planter.IsBroken && interaction.IntroActive, "Only impact starts the intro and locks interaction.");
+                    CaptureHud("03-reaction.png");
                     SessionState.SetInt(Key + ".Stage", 2);
                 }
-                else if (stage == 2 && planter.IsBroken && Time.time - planter.BrokenAt > 0.3f)
+                else if (stage == 2 && clock.Current == Phase.Message && clock.Progress > 0.25f)
                 {
-                    Require(planter.ShardCount == 9, "A second impact still creates all nine pieces.");
-                    interaction.ResetInteraction();
-                    planter.ResetPrototype();
-                    CheckReset(interaction);
-                    SessionState.SetFloat(Key + ".ResetAt", Time.time);
+                    Require(interaction.IntroActive && clock.Remaining == 300, "Reading the message costs no play time.");
+                    CaptureHud("04-message.png");
                     SessionState.SetInt(Key + ".Stage", 3);
                 }
-                else if (stage == 3 && Time.time - SessionState.GetFloat(Key + ".ResetAt", 0f) > 0.5f)
+                else if (stage == 3 && clock.Current == Phase.Reveal && clock.Progress > 0.55f)
                 {
+                    CaptureHud("05-reveal.png");
+                    SessionState.SetInt(Key + ".Stage", 4);
+                }
+                else if (stage == 4 && clock.Current == Phase.Playing)
+                {
+                    Require(!interaction.IntroActive && clock.Remaining == 300, "Docking restores controls at 05:00.");
+                    CaptureHud("06-timer.png");
+                    demo.SetSlowMotion(true);
+                    SessionState.SetFloat(Key + ".Docked", Time.realtimeSinceStartup);
+                    SessionState.SetInt(Key + ".Stage", 5);
+                }
+                else if (stage == 5 && Time.realtimeSinceStartup - SessionState.GetFloat(Key + ".Docked", 0f) > 10.1f)
+                {
+                    Require(clock.Remaining == 290, "Ten real seconds in slow motion leave 04:50.");
+                    demo.SetSlowMotion(false);
+                    CheckFracture(interaction);
+                    clock.Tick(Time.realtimeSinceStartupAsDouble + 300);
+                    Require(clock.Remaining == 0 && !interaction.IntroActive, "Zero leaves interaction enabled.");
+                    ExerciseInteraction(interaction);
+                    demo.ResetPlanter();
+                    CheckReset(interaction);
+                    Require(clock.Current == Phase.Waiting, "Reset clears the expired clock.");
+                    planter.Release();
+                    SessionState.SetInt(Key + ".Stage", 6);
+                }
+                else if (stage == 6 && clock.Current == Phase.Message)
+                {
+                    Require(planter.ShardCount == 9, "A second impact still creates all nine pieces.");
+                    demo.ResetPlanter();
+                    Require(clock.Current == Phase.Waiting && !interaction.IntroActive, "Reset cancels the message and input lock.");
+                    CheckReset(interaction);
+                    SessionState.SetFloat(Key + ".ResetAt", Time.time);
+                    SessionState.SetInt(Key + ".Stage", 7);
+                }
+                else if (stage == 7 && Time.time - SessionState.GetFloat(Key + ".ResetAt", 0f) > 0.5f)
+                {
+                    Require(clock.Current == Phase.Waiting, "No delayed UI after reset.");
                     Require(planter.spill.MoundCount == 0 && planter.spill.ActiveParticleCount == 0,
                         "Reset cancels pending soil deposits.");
                     File.WriteAllText(Path.Combine(Output, "validation.json"), JsonUtility.ToJson(new Report
@@ -106,9 +142,10 @@ namespace MomsComing.PlanterPrototype.Editor
                         rangeAndOcclusion = true,
                         slotReuse = true,
                         heldAndPlacedReset = true,
-                        impactReplay = true
+                        impactReplay = true,
+                        realtimeCountdown = true
                     }, true));
-                    Debug.Log("[PlanterInteraction] PASS: nine pieces, original assets preserved, table/sofa placement and retrieval, slot reuse, occlusion, distance and reset/replay.");
+                    Debug.Log("[PlanterInteraction] PASS: fracture, intro, real-time countdown, interaction after expiry, placement, occlusion and reset/replay.");
                     Finish(0);
                 }
             }
@@ -120,6 +157,31 @@ namespace MomsComing.PlanterPrototype.Editor
             }
         }
 
+        private static void CaptureHud(string filename)
+        {
+            if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                ScreenCapture.CaptureScreenshot(Path.Combine(Output, filename));
+        }
+
+        private static void CheckClock()
+        {
+            var timer = new PlanterCountdown();
+            timer.Tick(100);
+            timer.Tick(105);
+            Require(timer.Current == Phase.Docking && timer.InIntro, "The moving timer still blocks input.");
+            timer.Tick(105.5);
+            Require(timer.Current == Phase.Playing && timer.Remaining == 300, "The first playable frame has 300 seconds.");
+            foreach (int elapsed in new[] { 1, 60, 299, 300, 360 })
+            {
+                timer.Tick(105.5 + elapsed);
+                Require(timer.Remaining == Math.Max(0, 300 - elapsed) && !timer.InIntro,
+                    "Real-time remaining seconds at t=" + elapsed);
+            }
+            timer.Reset();
+            timer.Tick(500);
+            Require(timer.Current == Phase.Reaction && timer.Remaining == 300, "Replay starts with a new reaction and clock.");
+        }
+
         private static void CheckInitialScene(PlanterInteractionController interaction)
         {
             Require(interaction.gameObject.scene.path == "Assets/Scenes/VaseModifying.unity", "Validation runs in VaseModifying.");
@@ -129,7 +191,7 @@ namespace MomsComing.PlanterPrototype.Editor
             var original = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/PlanterPrototype/Prefabs/BreakablePlanter.prefab");
             Require(original != null && original.GetComponentInChildren<BreakablePlanter>(true).ShardCount == 17,
                 "Original shared seventeen-piece prefab remains intact.");
-            var demo = Object.FindFirstObjectByType<PlanterDemoController>();
+            var demo = Object.FindAnyObjectByType<PlanterDemoController>();
             Require(demo != null && demo.firstPersonInteractionMode, "VaseModifying uses FPS interaction controls.");
             Require(interaction.surfaces.Length == 2, "Only the designated sofa and table are placement surfaces.");
             foreach (PlanterPlacementSurface surface in interaction.surfaces)
@@ -282,7 +344,7 @@ namespace MomsComing.PlanterPrototype.Editor
         private static Ray FindSurfaceRay(PlanterInteractionController interaction, PlanterPlacementSurface surface, bool retrieve)
         {
             Physics.SyncTransforms();
-            foreach (var target in Object.FindObjectsByType<PlanterPlacementTarget>(FindObjectsSortMode.None))
+            foreach (var target in Object.FindObjectsByType<PlanterPlacementTarget>())
             {
                 if (target.surface != surface || (retrieve ? !target.allowRetrieval : !target.allowPlacement)) continue;
                 Collider collider = target.GetComponent<Collider>();
@@ -427,6 +489,7 @@ namespace MomsComing.PlanterPrototype.Editor
             public bool slotReuse;
             public bool heldAndPlacedReset;
             public bool impactReplay;
+            public bool realtimeCountdown;
         }
     }
 }
