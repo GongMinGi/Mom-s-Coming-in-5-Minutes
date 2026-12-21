@@ -29,6 +29,8 @@ namespace MomsComing.PlanterPainting
         private Rigidbody[] planterBodies;
         private RigidbodyInterpolation[] previousInterpolation;
         private bool held;
+        private bool onDesk;
+        private PlanterColorSession painting;
         /// <summary>
         /// 플레이어가 현재 손에 든 물감 통을 반환하는 프로퍼티
         /// </summary>
@@ -38,7 +40,7 @@ namespace MomsComing.PlanterPainting
         private Font hintFont;
 
         /// <summary>
-        /// 화분을 내려놓을 때 복원할 부모와 크기를 기록하는 메서드
+        /// 화분을 내려놓을 때 복원할 부모와 크기를 기록하고 도색 기능을 연결하는 메서드
         /// </summary>
         private void Awake()
         {
@@ -49,6 +51,8 @@ namespace MomsComing.PlanterPainting
             // 씬 시작 시 화분이 똑바로 서 있을 때의 실물 충돌 범위를 보관함
             shellBounds = planter.intactCollider.bounds;
             shellBounds.center -= planter.transform.position;
+            painting = GetComponent<PlanterColorSession>();
+            painting.Initialize(planter, viewCamera);
             planter.intactCollider.gameObject.AddComponent<MomsComing.CatAI.CatCarryObstacle>();
         }
 
@@ -58,6 +62,12 @@ namespace MomsComing.PlanterPainting
         private void Update()
         {
             prompt = string.Empty;
+            // 작업 중에는 한 프레임의 입력을 색칠에만 전달함
+            if (painting.Active == true)
+            {
+                painting.HandleInput();
+                return;
+            }
             Keyboard keys = Keyboard.current;
             if (keys == null || Application.isFocused == false || Cursor.lockState != CursorLockMode.Locked)
             {
@@ -66,6 +76,7 @@ namespace MomsComing.PlanterPainting
 
             if (planter.IsBroken == true && keys.rKey.wasPressedThisFrame == true)
             {
+                onDesk = false;
                 planter.ResetPrototype();
                 return;
             }
@@ -73,6 +84,19 @@ namespace MomsComing.PlanterPainting
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             Physics.Raycast(ray, out RaycastHit hit, reach, roomLayers, QueryTriggerInteraction.Ignore);
             // 하나의 조준 판정과 E 입력을 공유하여 같은 프레임에 두 물건을 집지 않게 함
+            if (onDesk == true && planter.IsBroken == false && HeldPaint != null && hit.collider == planter.intactCollider)
+            {
+                prompt = "[Enter] " + HeldPaint.ColorName + "으로 칠할까?   [E] 물감 놓기";
+                if (keys.enterKey.wasPressedThisFrame == true || keys.numpadEnterKey.wasPressedThisFrame == true)
+                {
+                    painting.Begin(HeldPaint);
+                    return;
+                }
+                if (keys.eKey.wasPressedThisFrame == false)
+                {
+                    return;
+                }
+            }
             if (HandlePaint(ray, hit, keys.eKey.wasPressedThisFrame) == true)
             {
                 return;
@@ -102,6 +126,7 @@ namespace MomsComing.PlanterPainting
                 if (keys.eKey.wasPressedThisFrame == true)
                 {
                     PutAt(deskSlot.position, deskSlot.rotation);
+                    onDesk = true;
                 }
                 return;
             }
@@ -213,6 +238,7 @@ namespace MomsComing.PlanterPainting
         /// </summary>
         private void AttachToHand()
         {
+            onDesk = false;
             // 흙과 도자기가 이전 위치에 남지 않도록 카메라 아래로 옮기기 전에 각 강체의 보간을 끔
             for (int index = 0; index < planterBodies.Length; index++)
             {
@@ -275,6 +301,12 @@ namespace MomsComing.PlanterPainting
         /// </summary>
         private void OnGUI()
         {
+            if (painting != null && painting.Active == true)
+            {
+                GUI.Box(new Rect(Screen.width * 0.5f - 210f, 16f, 420f, 34f),
+                    HeldPaint.ColorName + "   좌클릭 드래그 · 칠하기   우클릭 · 회전   Enter · 끝내기", hintStyle ?? GUI.skin.box);
+                return;
+            }
             if (Cursor.lockState != CursorLockMode.Locked)
             {
                 return;
