@@ -1,0 +1,207 @@
+using UnityEngine;
+
+namespace MomsComing.PlanterPrototype
+{
+    /// <summary>A pre-fractured terracotta shell, loose soil and a separately simulated plant.</summary>
+    public sealed class BreakablePlanter : MonoBehaviour
+    {
+        [Header("Assembled planter")]
+        public Rigidbody body;
+        public Collider intactCollider;
+        public Rigidbody[] ceramicShards;
+        public Rigidbody plantBody;
+        public Transform looseSoil;
+        public Transform outlet;
+        public Transform debrisRoot;
+        public SoilSpillEffect spill;
+
+        [Header("Impact")]
+        [Min(0.5f)] public float breakSpeed = 1.7f;
+        public Vector3 releaseVelocity = new Vector3(0.18f, 0f, -1.15f);
+        public Vector3 releaseSpin = new Vector3(-1.8f, 0.35f, 0.65f);
+        [Range(0f, 2f)] public float shardSpread = 0.72f;
+
+        public bool IsBroken { get; private set; }
+        public bool IsReleased { get; private set; }
+        public int ShardCount => ceramicShards == null ? 0 : ceramicShards.Length;
+        public float BrokenAt { get; private set; }
+
+        private Vector3 startPosition;
+        private Quaternion startRotation;
+        private PartPose[] shardPoses;
+        private PartPose plantPose;
+        private PartPose soilPose;
+        private Vector3 incomingVelocity;
+        private bool initialized;
+
+        private struct PartPose
+        {
+            public Transform parent;
+            public Vector3 position;
+            public Quaternion rotation;
+            public Vector3 scale;
+
+            public PartPose(Transform part)
+            {
+                parent = part.parent;
+                position = part.localPosition;
+                rotation = part.localRotation;
+                scale = part.localScale;
+            }
+
+            public void Restore(Transform part)
+            {
+                part.SetParent(parent, false);
+                part.localPosition = position;
+                part.localRotation = rotation;
+                part.localScale = scale;
+                part.gameObject.SetActive(true);
+            }
+        }
+
+        private void Awake()
+        {
+            Initialize();
+        }
+
+        private void Initialize()
+        {
+            if (initialized) return;
+            initialized = true;
+            startPosition = transform.position;
+            startRotation = transform.rotation;
+            shardPoses = new PartPose[ceramicShards.Length];
+            for (int i = 0; i < ceramicShards.Length; i++)
+                shardPoses[i] = new PartPose(ceramicShards[i].transform);
+            plantPose = new PartPose(plantBody.transform);
+            soilPose = new PartPose(looseSoil);
+        }
+
+        public void Release()
+        {
+            Initialize();
+            if (IsReleased || IsBroken) return;
+            IsReleased = true;
+            body.isKinematic = false;
+            body.useGravity = true;
+            body.WakeUp();
+            body.linearVelocity = releaseVelocity;
+            body.angularVelocity = releaseSpin;
+        }
+
+        private void FixedUpdate()
+        {
+            if (IsReleased && !IsBroken)
+                incomingVelocity = body.linearVelocity;
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (!IsReleased || IsBroken || collision.relativeVelocity.magnitude < breakSpeed) return;
+            ContactPoint contact = collision.GetContact(0);
+            Fracture(contact.point, incomingVelocity);
+        }
+
+        public void Fracture(Vector3 impactPoint, Vector3 velocity)
+        {
+            Initialize();
+            if (IsBroken) return;
+            IsBroken = true;
+            IsReleased = true;
+            BrokenAt = Time.time;
+            intactCollider.enabled = false;
+            MakeDormant(body);
+
+            // Preserve some impact momentum. There is no radial explosion: pieces peel away and fall.
+            Vector3 center = transform.TransformPoint(new Vector3(0f, 0.27f, 0f));
+            for (int i = 0; i < ceramicShards.Length; i++)
+            {
+                Rigidbody shard = ceramicShards[i];
+                shard.transform.SetParent(debrisRoot, true);
+                Vector3 direction = Vector3.ProjectOnPlane(shard.worldCenterOfMass - center, Vector3.up);
+                if (direction.sqrMagnitude < 0.001f)
+                    direction = new Vector3(Mathf.Sin(i * 2.4f), 0f, Mathf.Cos(i * 2.4f));
+                direction.Normalize();
+                shard.position += direction * 0.012f + Vector3.up * 0.025f;
+                Activate(shard);
+                float variation = 0.78f + (i % 5) * 0.11f;
+                Vector3 momentum = velocity * 0.28f;
+                momentum.y = Mathf.Max(momentum.y, -0.65f);
+                shard.linearVelocity = momentum + direction * (shardSpread * variation) + Vector3.up * 0.48f;
+                shard.angularVelocity = new Vector3(Mathf.Cos(i * 1.7f), 0.45f, Mathf.Sin(i * 1.7f)) * 3.1f;
+            }
+
+            // Neighbouring convex hulls slightly overlap along irregular cuts. Their
+            // separation impulses would launch thin pieces out of the room.
+            for (int i = 0; i < ceramicShards.Length; i++)
+            for (int j = i + 1; j < ceramicShards.Length; j++)
+                Physics.IgnoreCollision(ceramicShards[i].GetComponent<Collider>(),
+                    ceramicShards[j].GetComponent<Collider>(), true);
+
+            plantBody.transform.SetParent(debrisRoot, true);
+            plantBody.position += Vector3.up * 0.035f;
+            Activate(plantBody);
+            plantBody.linearVelocity = new Vector3(0.55f, 0.65f, -0.26f) + Vector3.ProjectOnPlane(velocity, Vector3.up) * 0.25f;
+            plantBody.angularVelocity = new Vector3(-1.7f, 0.25f, -2.4f);
+            looseSoil.SetParent(plantBody.transform, true);
+            // Once its container opens, the loose volume collapses into the root
+            // area. The emitted grains represent the material leaving this volume.
+            looseSoil.localPosition = new Vector3(0f, -0.11f, 0f);
+            looseSoil.localRotation = Quaternion.identity;
+            looseSoil.localScale = new Vector3(0.6f, 0.45f, 0.6f);
+            spill.Begin(outlet, looseSoil, plantBody.linearVelocity);
+            Debug.Log($"[PlanterPrototype] Fractured into {ShardCount} ceramic pieces, a separate plant, and a continuous soil stream.", this);
+        }
+
+        public void ResetPrototype()
+        {
+            Initialize();
+            spill.Clear();
+            MakeDormant(body);
+            for (int i = 0; i < ceramicShards.Length; i++)
+            {
+                MakeDormant(ceramicShards[i]);
+                SetColliders(ceramicShards[i], false);
+            }
+            MakeDormant(plantBody);
+            SetColliders(plantBody, false);
+            transform.SetPositionAndRotation(startPosition, startRotation);
+            for (int i = 0; i < ceramicShards.Length; i++)
+                shardPoses[i].Restore(ceramicShards[i].transform);
+            plantPose.Restore(plantBody.transform);
+            soilPose.Restore(looseSoil);
+            intactCollider.enabled = true;
+            body.detectCollisions = true;
+            incomingVelocity = Vector3.zero;
+            IsBroken = false;
+            IsReleased = false;
+            BrokenAt = 0f;
+            Physics.SyncTransforms();
+        }
+
+        private static void Activate(Rigidbody target)
+        {
+            SetColliders(target, true);
+            target.detectCollisions = true;
+            target.isKinematic = false;
+            target.useGravity = true;
+            target.WakeUp();
+        }
+
+        private static void MakeDormant(Rigidbody target)
+        {
+            if (!target.isKinematic)
+            {
+                target.linearVelocity = Vector3.zero;
+                target.angularVelocity = Vector3.zero;
+            }
+            target.isKinematic = true;
+            target.useGravity = false;
+        }
+
+        private static void SetColliders(Rigidbody target, bool enabled)
+        {
+            foreach (Collider col in target.GetComponents<Collider>()) col.enabled = enabled;
+        }
+    }
+}
