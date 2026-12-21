@@ -159,3 +159,6 @@ desktop.ini
 .env
 *.keystore
 *.jks
+
+# 기획 자료 (로컬 전용)
+/엄마오기5분전 기획/
