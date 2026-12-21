@@ -55,11 +55,12 @@ namespace MomsComing.MomAI
         private bool changeKey;
         private bool retry;
         private string pendingText;
+        private Answer pendingChoice;
         private bool focusChat;
         private bool focusKey;
         private bool endingReported;
         private Font font;
-        private GUIStyle label, small, title, subtitleStyle, subtitleShadowStyle, field, button, suspicionNumber;
+        private GUIStyle label, small, title, subtitleStyle, subtitleShadowStyle, field, button;
 #if ENABLE_LEGACY_INPUT_MANAGER
         private bool ownsImeMode;
         private IMECompositionMode previousImeMode;
@@ -240,6 +241,12 @@ namespace MomsComing.MomAI
                 retry = false;
                 if (!string.IsNullOrEmpty(failedText)) SendToAI(failedText);
             }
+            if (pendingChoice != null && CanSend)
+            {
+                var answer = pendingChoice;
+                pendingChoice = null;
+                ApplyAnswer(answer);
+            }
             if (pendingText != null && CanSend)
             {
                 string text = pendingText;
@@ -353,11 +360,6 @@ namespace MomsComing.MomAI
 
         private void RewriteAndPresent(int from)
         {
-            // This view always accepts chat, including questions that the test UI narrows to buttons.
-            if (conversation.Current?.ChoicesOnly == true && conversation.Current.Line == MomChoiceBook.NarrowedLine)
-                foreach (int index in conversation.MomLinesSince(from))
-                    if (conversation.MomLineAt(index) == MomChoiceBook.NarrowedLine)
-                        conversation.ReplaceMomLine(index, "말 돌리지 말고, 무슨 일이 있었는지 네 말로 설명해 봐.");
 #if UNITY_EDITOR
             if (previewWithoutNetwork) { PresentLines(from); return; }
 #endif
@@ -457,10 +459,6 @@ namespace MomsComing.MomAI
             label.normal.textColor = Paper;
             small = new GUIStyle(label) { fontSize = 19 };
             title = new GUIStyle(label) { fontSize = 34, fontStyle = FontStyle.Bold };
-            suspicionNumber = new GUIStyle(label) {
-                fontSize = 66, fontStyle = FontStyle.Bold, wordWrap = false
-            };
-            SetControlTextColor(suspicionNumber, Color.white);
             subtitleStyle = new GUIStyle(label) {
                 fontSize = 34, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter
             };
@@ -497,7 +495,9 @@ namespace MomsComing.MomAI
             float left = Mathf.Max(48, (width - 1472) * 0.5f);
             float barWidth = width - left * 2;
             float barY = height - 126;
-            float subtitleBottom = active ? barY - 32 : height - 96;
+            int choiceCount = active && conversation.Current != null && conversation.Current.ChoicesOnly
+                ? conversation.Current.Choices.Count : 0;
+            float subtitleBottom = active ? barY - 32 - (choiceCount > 0 ? choiceCount * 55 + 26 : 0) : height - 96;
             var subtitleRect = new Rect(left + 20, subtitleBottom - 156, barWidth - 40, 156);
             if (!string.IsNullOrEmpty(subtitle))
             {
@@ -511,14 +511,14 @@ namespace MomsComing.MomAI
             }
             if (!active) return;
 
-            DrawSuspicion();
-
             string hint = conversation.Ending != Ending.None ? EndingName(conversation.Ending)
                 : conversation.IsWaitingForVisit ? "엄마가 확인하러 가고 있어요…"
                 : status;
             if (!string.IsNullOrEmpty(hint))
                 Text(new Rect(left + 12, barY - 30, barWidth - (failedText == null ? 24 : 322), 26), hint, small,
                     conversation.Ending == Ending.None ? new Color(1, 1, 1, 0.72f) : Mint);
+
+            DrawChoices(left, barY - 48, barWidth);
 
             var bar = new Rect(left, barY, barWidth, 84);
             Box(bar, new Color(Paper.r, Paper.g, Paper.b, 0.52f), 26);
@@ -532,18 +532,19 @@ namespace MomsComing.MomAI
                 && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
                 && !IsComposing;
             if (enter) e.Use();
-            GUI.enabled = CanType;
+            GUI.enabled = CanType && !conversation.Current.ChoicesOnly;
             GUI.SetNextControlName(ChatControl);
             draft = GUI.TextField(input, draft, MomAIProtocol.MaxInputLength, field);
             if (draft.Length == 0)
             {
                 string placeholder = conversation.Ending != Ending.None ? "대화가 끝났어요"
+                    : conversation.Current != null && conversation.Current.ChoicesOnly ? "엄마에게 할 대답을 골라 주세요"
                     : "대화를 입력하세요…";
                 Text(input, placeholder, field, new Color(Paper.r, Paper.g, Paper.b, 0.55f));
             }
             GUI.enabled = true;
             var send = new Rect(bar.xMax - 74, bar.y + 14, 56, 56);
-            bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft);
+            bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft) && !conversation.Current.ChoicesOnly;
             Box(new Rect(send.x - 5, send.y - 5, 66, 66), new Color(Paper.r, Paper.g, Paper.b, 0.28f), 33);
             Box(send, canSend ? Mint : Paper, 28);
             GUI.enabled = canSend;
@@ -565,22 +566,19 @@ namespace MomsComing.MomAI
             }
         }
 
-        private void DrawSuspicion()
+        private void DrawChoices(float left, float bottom, float width)
         {
-            // Gameplay's captured score is frozen; the conversation score changes with each answer.
-            int percent = Mathf.Clamp(conversation.Total, 0, 100);
-            Color accent = percent < 30 ? Mint : percent < 80 ? Amber : new Color32(255, 124, 113, 255);
-            var card = new Rect(36, 70, 246, 164);
-            Box(new Rect(card.x, card.y + 6, card.width, card.height), new Color(0, 0, 0, .2f), 24);
-            Box(card, new Color(Ink.r, Ink.g, Ink.b, .94f), 24);
-            GUI.Label(new Rect(card.x + 22, card.y + 16, 202, 30), "엄마의 의심도", small);
-            Color previous = GUI.color;
-            GUI.color = accent;
-            GUI.Label(new Rect(card.x + 20, card.y + 46, 210, 86), percent + "%", suspicionNumber);
-            GUI.color = previous;
-            Box(new Rect(card.x + 22, card.y + 140, 202, 7), new Color(Paper.r, Paper.g, Paper.b, .15f), 4);
-            if (percent > 0)
-                Box(new Rect(card.x + 22, card.y + 140, 202 * percent / 100f, 7), accent, 4);
+            if (conversation.Current == null || !conversation.Current.ChoicesOnly || keyPrompt) return;
+            var choices = conversation.Current.Choices;
+            float y = bottom - choices.Count * 55;
+            float choiceWidth = Mathf.Min(width, 1160);
+            float x = left + (width - choiceWidth) * 0.5f;
+            foreach (var choice in choices)
+            {
+                var rect = new Rect(x, y, choiceWidth, 47);
+                if (PillButton(rect, choice.Text, Paper, CanSend)) pendingChoice = choice;
+                y += 55;
+            }
         }
 
         private void DrawKeyPrompt(float width, float height)
@@ -675,7 +673,7 @@ namespace MomsComing.MomAI
         private void UpdateImeForFocus()
         {
             string focused = GUI.GetNameOfFocusedControl();
-            bool chatFocused = !keyPrompt && CanType
+            bool chatFocused = !keyPrompt && CanType && !conversation.Current.ChoicesOnly
                 && (focused == ChatControl || focusChat);
             bool keyFocused = keyPrompt && !client.Busy && (focused == KeyControl || focusKey);
             if (!Application.isFocused || (!chatFocused && !keyFocused))
