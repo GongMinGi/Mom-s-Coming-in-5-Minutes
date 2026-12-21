@@ -64,7 +64,16 @@ namespace MomsComing.PlanterPrototype
             if (countdownView != null && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
             {
                 var previous = countdown.Current;
-                countdown.Tick(Time.realtimeSinceStartupAsDouble);
+                double now = Time.realtimeSinceStartupAsDouble;
+                countdown.Tick(now);
+#if (UNITY_EDITOR || DEBUG) && ENABLE_INPUT_SYSTEM
+                if (countdown.InIntro && (Application.isEditor || Debug.isDebugBuild) &&
+                    Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
+                {
+                    countdown.SkipIntro(now);
+                    countdownView.StopNotification();
+                }
+#endif
                 if (previous == PlanterCountdown.Phase.Reaction && countdown.Current == PlanterCountdown.Phase.Message)
                     countdownView.Notify();
                 interaction.IntroActive = countdown.InIntro;

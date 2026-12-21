@@ -38,12 +38,25 @@ namespace MomsComing.PlanterPrototype
                 elapsed -= revealSeconds;
                 if (Show(Phase.Docking, elapsed, dockingSeconds)) return;
 
-                // The first frame accepting input always gives the player the full five minutes.
-                Current = Phase.Playing;
-                Progress = 1f;
-                startedAt = now;
+                StartPlaying(now);
+                return;
             }
             Remaining = Math.Max(0, Duration - (int)(now - startedAt));
+        }
+
+#if UNITY_EDITOR || DEBUG
+        public void SkipIntro(double now)
+        {
+            if (InIntro) StartPlaying(now);
+        }
+#endif
+
+        private void StartPlaying(double now)
+        {
+            Current = Phase.Playing;
+            Progress = 1f;
+            Remaining = Duration;
+            startedAt = now;
         }
 
         private bool Show(Phase phase, double elapsed, float length)

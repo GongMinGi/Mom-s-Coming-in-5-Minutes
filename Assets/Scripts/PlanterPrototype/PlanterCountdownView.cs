@@ -113,6 +113,15 @@ namespace MomsComing.PlanterPrototype
                     DrawTimer(clock.Remaining, Mathf.Lerp(height * 0.5f, 49, dock), Mathf.Lerp(2.65f, 1f, dock));
                     break;
             }
+#if (UNITY_EDITOR || DEBUG) && ENABLE_INPUT_SYSTEM
+            if (clock.InIntro && (Application.isEditor || Debug.isDebugBuild))
+            {
+                GUI.color = Color.white;
+                float x = width * 0.5f - 208f;
+                Box(x, 20, 188, 36, Ink, 18);
+                Text("DEV  ·  F8  건너뛰기", x, 20, 188, 36, 16, Mint);
+            }
+#endif
             GUI.color = tint;
             GUI.matrix = previous;
         }

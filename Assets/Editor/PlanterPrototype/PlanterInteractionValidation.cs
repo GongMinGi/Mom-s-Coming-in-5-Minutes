@@ -185,6 +185,23 @@ namespace MomsComing.PlanterPrototype.Editor
         private static void CheckClock()
         {
             var timer = new PlanterCountdown();
+            timer.SkipIntro(99);
+            Require(timer.Current == Phase.Waiting, "Skip before impact cannot start a round.");
+            foreach (double elapsed in new[] { 0.5, 3.0, 6.5, 7.5 })
+            {
+                timer.Reset();
+                timer.Tick(0);
+                timer.Tick(elapsed);
+                Require(timer.InIntro, "Skip test starts inside the intro.");
+                timer.SkipIntro(elapsed);
+                Require(timer.Current == Phase.Playing && timer.Progress == 1f && timer.Remaining == 300,
+                    "Skipping any intro phase docks the timer at 05:00.");
+                timer.Tick(elapsed + 1);
+                timer.SkipIntro(elapsed + 1);
+                timer.Tick(elapsed + 2);
+                Require(timer.Remaining == 298, "Repeated skip cannot restart the active timer.");
+            }
+            timer.Reset();
             timer.Tick(100);
             timer.Tick(102.2);
             Require(timer.Current == Phase.Reaction, "The reaction lasts 2.25 seconds.");
