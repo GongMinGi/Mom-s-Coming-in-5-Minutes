@@ -61,14 +61,21 @@
 | [CatAlert](Assets/Scripts/CatAI/CatAlert.cs) | `alertRadius` 4.5 m, `fastApproachSpeed` 2.5 m/s, `restingFootstepRadius` 2 m | 평소에는 접근 방향 속도를 본다. 휴식 중 가까이서 뛰면 옆으로 지나가도 감지한다. |
 | CatAlert | `baseline` 65, `gainPerMeter` 18, `calmPerSecond` 7 | 시작 경계도, 빠르게 접근한 거리당 증가량, 초당 회복량이다. 100에 도달하면 분노한다. |
 | [CatRoaming](Assets/Scripts/CatAI/CatRoaming.cs) | `walkSpeed` 0.52 m/s, `acceleration` 3.5, `deceleration` 4.5, `turnSpeed` 220°/초 | 배회 속도, 가감속과 회전. |
-| CatRoaming | `walksPerVisit` 2, `floorRestSeconds` 0.4초, `furnitureSearchRadius` 12 m, `climbChancePercent` 60 | 바닥 이동 횟수, 정지 시간, 가구 탐색 반경, 오르기 시도 확률(%). |
-| CatRoaming | `jumpSeconds` 0.65초, `jumpArcHeight` 0.3 m, `perchRestSeconds` 1.5초 | 도주 중 점프 시간은 0.72배다. 높은 가구에서는 높이 차에 따라 궤적이 더 높아진다. |
+| CatRoaming | `walksPerVisit` 2, `floorRestSeconds` 0.4초, `furnitureSearchRadius` 12 m, `climbChancePercent` 80 | 바닥 이동 횟수, 정지 시간, 가구 탐색 반경, 접근 후 점프할 확률(%). |
+| CatRoaming | `jumpArcHeight` 0.3 m, `perchRestSeconds` 1.5초 | 높은 가구에서는 높이 차에 따라 궤적이 더 높아진다. 일반 배회에서는 가구 위에서 쉰다. Smirk의 점프 시간은 애니메이션으로 정하고, `jumpSeconds` 0.65초는 SmirkMotion이 없을 때 쓴다. |
+| CatRoaming | `fleeJumpRate` 1.4배 | 광분 중 공중 동작만 재생한다. 올라가기 약 0.31초, 내려가기 약 0.26초다. 착지 지점이 열려 있으면 즉시 내려뛰고 달리던 속도를 이어간다. 값을 높이면 빨라지고 0으로 두면 준비·착지 동작을 포함한 기존 방식으로 돌아간다. |
+| CatRoaming → `TryEscapeJump()` | `runningReach` 1.45 m (코드) | 광분 중 내려뛸 때 가구 가장자리와 바닥 파편을 넘기 위해 추가로 검사하는 수평 거리다. 기존 도약 거리가 이보다 짧으면 두 거리에서 각각 8방향을 검사한다. |
 | CatRoaming | `restPrivacyRadius` 0.8 m, `lyingRestSeconds` 8초, `restIntervalSeconds` 10초 | 휴식 시작을 막는 반경, 누워 있는 시간, 다음 휴식까지의 무작위 간격 기준값이다. |
 | CatRoaming | `treatApproachSpeed` 0.55 m/s, `eatingSeconds` 4초, `afterTreatSeconds` 15초 | 츄르를 따라오는 속도, 먹는 시간, 식후 포획 기회다. |
 | CatRoaming | `angerSeconds` 0.86초, `watchSpeed` 0.75 m/s | 하악질 상태 길이와 주시 중 이동 속도. |
-| CatRoaming | `fleeSpeed` 6.8 m/s, `fleeAcceleration` 18, `fleeTurnSpeed` 600°/초 | 도주 속도와 방향 전환. 플레이어 달리기는 6 m/s다. |
+| CatRoaming | `fleeSpeed` 6.8 m/s, `fleeAcceleration` 18, `fleeTurnSpeed` 1200°/초 | 도주 속도와 방향 전환. 플레이어 달리기는 6 m/s다. |
+| CatRoaming | `minimumFleeTurnSpeed` 3.4 m/s | 도주 중 방향 전환 시 최소 목표 속도. 0이면 기존처럼 방향을 맞춘 뒤 이동한다. |
 | CatRoaming | `minimumFleeSeconds` 7초, `safeDistance` 4.8 m | 최소 도주 시간이 지나고 경계가 풀려야 멈춘다. 안전 거리는 도주 후보 위치를 평가할 때 쓴다. |
 | [CatMessImpact](Assets/Scripts/CatAI/CatMessImpact.cs) | `bodyRadius` 0.265 m, `pushSpeed` 2.2 m/s | 도주 중 소품을 미는 범위와 속도 변화량. 대상은 `propLayers`로 정한다. |
+
+**일반 배회 중 원탁 선택률** — `House Cat / PlantTable` → [CatClimbSpot](Assets/Scripts/CatAI/CatClimbSpot.cs) → `Roam Weight`를 조절한다. 현재 원탁은 72, 나머지 8곳은 각각 11이다. 9곳이 모두 후보일 때 원탁 선택률은 72 ÷ (72 + 8 × 11) = **45%**다. 접근이 중단되지 않으면 가구 선택 한 번당 원탁으로 점프할 확률은 45% × 80% = **36%**다.
+
+**광분 도주 중 원탁 선택률** — `House Cat` → [CatRoaming](Assets/Scripts/CatAI/CatRoaming.cs) → `Escape Table`에 `PlantTable`을 연결하고 `Escape Table Chance Percent`로 조절한다. 원탁과 다른 가구에 모두 안전하게 갈 수 있을 때 **45%**로 원탁을 선택한다. 원탁만 가능하면 원탁을 선택하고, 직전에 올라간 가구는 건너뛴다. 도약 지점에 도착하면 장애물을 다시 확인하고 바로 뛴다. 원탁에 놓인 파편은 착지 높이에 반영하며, 복원한 화분은 몸이 닿으면 떨어진다.
 
 ## 4. 화분 낙하와 파손
 
@@ -132,7 +139,7 @@ Hierarchy에서 **`PlanterRepairRoot`**를 선택한다. 접착만 반복하려�
 | 화분 파편 | **코드** → [HouseRepair.Use](Assets/Scripts/Household/HouseRepair.cs) | `Held.Carry`의 위치 (0.20, -0.145, 0.49), 크기 0.21. 탁자와 소파 밑 배치는 `RestShard`에서 조절한다. |
 | 수납 용량 | **코드** → [ItemReceiver.Capacity](Assets/Scripts/Household/ItemReceiver.cs) | 빨래통 5개, 쓰레기통·쓰레받기 9개. 변경 시 누적 모델 단계 수와 `HouseholdContainers` → `HouseholdItems.items`의 `stackHeight`도 확인한다. |
 | 문·창문·서랍 | Hierarchy 검색 `t:HouseOpening` → [HouseOpening](Assets/Scripts/HouseOpening.cs) | `duration`은 현재 24개 모두 0.55초다. 개별 이동량과 각도는 `panels` 안의 열린 위치·회전과 닫힌 위치·회전으로 정한다. |
-| 로봇청소기 | `RobotVacuum` → [RobotVacuumDrive](Assets/Scripts/RobotVacuumDrive.cs) | `speed` 0.48 m/s, `acceleration` 1.15 m/s², `turnSpeed` 125°/초, `waitBeforeReverse` 1.25초, `brushRPM` 138. `route`의 두 좌표는 월드 X와 Z다. |
+| 로봇청소기 | `RobotVacuum` → [RobotVacuumDrive](Assets/Scripts/RobotVacuumDrive.cs) | 기본 정지 상태다. 컴포넌트를 켜면 주행한다. `speed` 0.48 m/s, `acceleration` 1.15 m/s², `turnSpeed` 125°/초, `waitBeforeReverse` 1.25초, `brushRPM` 138. `route`의 두 좌표는 월드 X와 Z다. |
 
 ## 7. 사운드와 실험용 타이머
 

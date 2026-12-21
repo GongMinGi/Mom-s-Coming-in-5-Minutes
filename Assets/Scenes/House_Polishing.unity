@@ -508,6 +508,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 64207713}
   perch: {fileID: 1276495753}
+  roamWeight: 11
 --- !u!65 &64207715
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -2347,7 +2348,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 235632934}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ef483a35e31e44048d79ef3be8468ffc, type: 3}
   m_Name:
@@ -4809,7 +4810,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1024
   furnitureSearchRadius: 12
-  climbChancePercent: 60
+  climbChancePercent: 80
   jumpSeconds: 0.65
   jumpArcHeight: 0.3
   perchRestSeconds: 1.5
@@ -4829,9 +4830,12 @@ MonoBehaviour:
   angerSeconds: 0.86
   fleeSpeed: 6.8
   fleeAcceleration: 18
-  fleeTurnSpeed: 600
-  escapeTable: {fileID: 2120000002}
+  fleeTurnSpeed: 1200
+  minimumFleeTurnSpeed: 3.4
+  fleeJumpRate: 1.4
   safeDistance: 4.8
+  escapeTable: {fileID: 2120000002}
+  escapeTableChancePercent: 45
   watchSpeed: 0.75
   minimumFleeSeconds: 7
   hiss: {fileID: 8300000, guid: 8a5905a92f3840a995cdca758a0e9210, type: 3}
@@ -11631,6 +11635,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 1432137215}
   perch: {fileID: 1210953404}
+  roamWeight: 11
 --- !u!65 &1432137217
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -18233,6 +18238,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000001}
   perch: {fileID: 2120000005}
+  roamWeight: 72
 --- !u!65 &2120000003
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -18333,6 +18339,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000011}
   perch: {fileID: 2120000015}
+  roamWeight: 11
   landSideways: 1
 --- !u!65 &2120000013
 BoxCollider:
@@ -18434,6 +18441,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000021}
   perch: {fileID: 2120000025}
+  roamWeight: 11
 --- !u!65 &2120000023
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -18534,6 +18542,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000031}
   perch: {fileID: 2120000035}
+  roamWeight: 11
   landSideways: 1
 --- !u!65 &2120000033
 BoxCollider:
@@ -18635,6 +18644,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000041}
   perch: {fileID: 2120000045}
+  roamWeight: 11
 --- !u!65 &2120000043
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -18735,6 +18745,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000051}
   perch: {fileID: 2120000055}
+  roamWeight: 11
 --- !u!65 &2120000053
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -18835,6 +18846,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.CatAI.CatClimbSpot
   approach: {fileID: 2120000061}
   perch: {fileID: 2120000065}
+  roamWeight: 11
 --- !u!65 &2120000063
 BoxCollider:
   m_ObjectHideFlags: 0

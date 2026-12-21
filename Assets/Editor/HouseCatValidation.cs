@@ -137,6 +137,15 @@ public static class HouseCatValidation
             Call(cat,"CollectFurniture");
             var spots = Field<System.Collections.Generic.HashSet<CatClimbSpot>>(cat,"furnitureCandidates");
             Require(spots.Count==9 && spots.Any(spot=>spot.name=="PlantTable"), "lounge climb spots including table");
+            int tableWeight = spots.Single(spot=>spot.name=="PlantTable").RoamWeight;
+            float tableChance = (float)tableWeight / spots.Sum(spot=>spot.RoamWeight);
+            Require(Mathf.Approximately(tableChance,polishing ? .45f : 1f/9f) &&
+                Field<int>(cat,"climbChancePercent")==(polishing ? 80 : 60), $"table selection {tableChance:P1} and jump chance");
+            if (polishing)
+            {
+                var vacuum = GameObject.Find("RobotVacuum").GetComponent<RobotVacuumDrive>();
+                Require(!vacuum.enabled && vacuum.GetComponent<Rigidbody>().isKinematic, "vacuum parked by default");
+            }
         }
         var area=Field<CatRestArea>(cat,"restArea");
         Require(area.transform==cat.transform && area.Contains(start+Vector3.right*.799f) &&
@@ -468,7 +477,13 @@ public static class HouseCatValidation
         target=garment.bounds.center;
         Require(house.TryInteract(new Ray(target+Vector3.right*.8f,Vector3.left)) &&
             house.HeldGarment==HouseholdItemId.None,"hang laundry");
-        if (polishing) CheckPlantedTable(cat,house);
+        if (polishing)
+        {
+            CheckFleeTurn(cat);
+            CheckEscapeTargets(cat);
+            CheckRunningJump(cat);
+            CheckPlantedTable(cat,house);
+        }
     }
 
     // The plant has its own aiming collider. It must not turn the table pot into an obstacle.
@@ -490,6 +505,7 @@ public static class HouseCatValidation
         Physics.SyncTransforms();
         Require(pots.At(0) && pots.PlantAt(0)==Foliage.Pilea, "planted balcony pot on table");
 
+        CheckEscapeTargets(cat);
         var canJump = typeof(CatRoaming).GetMethod("CanJumpTo",Private);
         var wall = new GameObject("Jump blocker").AddComponent<BoxCollider>();
         wall.transform.position = Vector3.Lerp(table.ApproachPosition,table.PerchPosition,.6f) + Vector3.up*.9f;
@@ -512,5 +528,88 @@ public static class HouseCatValidation
             impact.CheckTable(before,cat.transform.position);
         }
         Require(shell.IsReleased && cat.transform.position.y>.6f, "land on table and knock off planted pot");
+    }
+
+    static void CheckEscapeTargets(CatRoaming cat)
+    {
+        var table = Field<CatClimbSpot>(cat,"escapeTable");
+        Require(table && table.name=="PlantTable" && Field<int>(cat,"escapeTableChancePercent")==45,
+            "escape table preference");
+        var player = new Vector3(2.85f,0f,.48f);
+        cat.transform.position = Field<Transform[]>(cat,"floorPoints")[0].position;
+        Physics.SyncTransforms();
+        Call(cat,"StartEscape");
+        var canJump = typeof(CatRoaming).GetMethod("CanJumpTo",Private);
+        var random = UnityEngine.Random.state;
+        UnityEngine.Random.InitState(162);
+        int picked = 0;
+        const int trials = 500;
+        for (int i = 0; i < trials; i++)
+        {
+            Call(cat,"ChooseEscapePath",player);
+            var spot = Field<CatClimbSpot>(cat,"climbTarget");
+            var path = Field<Vector3[]>(cat,"corners");
+            if (!spot || !(bool)canJump.Invoke(cat,new object[]{spot,path[path.Length-1]}))
+                throw new InvalidOperationException("unreachable escape jump selected");
+            if (spot == table) picked++;
+        }
+        UnityEngine.Random.state = random;
+        Require(Mathf.Abs((float)picked/trials-.45f)<.08f, $"safe escape table picks {picked}/{trials}");
+        Call(cat,"ChooseEscapePath",table.ApproachPosition);
+        Require(Field<CatClimbSpot>(cat,"climbTarget")!=table, "avoid player at takeoff");
+    }
+
+    static void CheckRunningJump(CatRoaming cat)
+    {
+        void Set(string name, object value) => typeof(CatRoaming).GetField(name,Private).SetValue(cat,value);
+        string State() => Field<object>(cat,"state").ToString();
+        var table = Field<CatClimbSpot>(cat,"escapeTable");
+        const float dt = 1f/60f;
+        Vector3 start = table.ApproachPosition - Vector3.forward * .06f;
+        cat.transform.SetPositionAndRotation(start,Quaternion.identity);
+        Call(cat,"StartEscape");
+        Set("currentSpeed",6f);
+        Set("corners",new[]{start,table.ApproachPosition});
+        Set("cornerIndex",1);
+        Set("climbTarget",table);
+        Call(cat,"AdvanceState",dt);
+        Require(State()=="JumpingUp", "take off on final running frame");
+        int up = 0, down = 0;
+        while (up+down<60 && (State()=="JumpingUp" || State()=="JumpingDown"))
+        {
+            if (State()=="JumpingUp") up++; else down++;
+            Vector3 before = cat.transform.position;
+            Call(cat,"AdvanceState",dt);
+            if (cat.transform.position==before) throw new InvalidOperationException("stationary jump frame");
+        }
+        Require(up>0 && down>0 && (up+down)*dt<.65f && State()=="Fleeing",
+            $"continuous escape jump {up}+{down} frames at 60 Hz");
+        Vector3 landing = cat.transform.position;
+        Call(cat,"AdvanceState",dt);
+        Require(Vector3.Distance(landing,cat.transform.position)/dt>5f, "sprint on first frame after landing");
+    }
+
+    static void CheckFleeTurn(CatRoaming cat)
+    {
+        // The first corner is closer than one frame of travel. Continue along the next segment.
+        void Set(string field, object value) => typeof(CatRoaming).GetField(field,Private).SetValue(cat,value);
+        Vector3 start = new Vector3(1,0,2);
+        cat.transform.SetPositionAndRotation(start,Quaternion.identity);
+        Set("state",Enum.Parse(Field<object>(cat,"state").GetType(),"Fleeing"));
+        Set("escaping",true);
+        Set("currentSpeed",5f);
+        Set("corners",new[]{start,start+Vector3.forward*.01f,start+Vector3.forward*.01f+Vector3.right});
+        Set("cornerIndex",1);
+        Call(cat,"Walk",1f/60f);
+        Require(cat.transform.position.x>start.x && Field<int>(cat,"cornerIndex")==2,"carry speed through corner");
+        float slowest = float.PositiveInfinity;
+        for (int i=0;i<5;i++)
+        {
+            float x = cat.transform.position.x;
+            Call(cat,"Walk",1f/60f);
+            slowest = Mathf.Min(slowest,(cat.transform.position.x-x)*60f);
+        }
+        Require(slowest>3.39f && Vector3.Angle(cat.transform.forward,Vector3.right)<1f,
+            $"continuous escape turn, minimum speed {slowest:F2} m/s");
     }
 }
