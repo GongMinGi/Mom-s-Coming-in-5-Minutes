@@ -3182,6 +3182,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1451568292}
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1646978124}
     - targetCorrespondingSourceObject: {fileID: -2858114138691338068, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1646978122}
@@ -3572,6 +3575,29 @@ MonoBehaviour:
   shortcut: 43
   open: 1
   duration: 0.55
+--- !u!1 &1646978123 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+  m_PrefabInstance: {fileID: 1646978075}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1646978124
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978123}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: def5bede8ca74d48b85a382ec53acf0d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Home.HouseOpenings
+  entrance: {fileID: 1646978119}
+  kidsDoor: {fileID: 1787071231}
+  balconySlider: {fileID: 1646978122}
+  livingWindow: {fileID: 399896841}
+  outerWindow: {fileID: 1064149971}
+  kidsWindow: {fileID: 1157665970}
 --- !u!64 &1673138260
 MeshCollider:
   m_ObjectHideFlags: 0

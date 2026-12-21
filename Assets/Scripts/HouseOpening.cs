@@ -20,9 +20,15 @@ namespace Home
         [SerializeField, Min(0.05f)] float duration = 0.55f;
         float progress;
 
+        /// <summary>The requested state, including while the panels are moving.</summary>
         public bool IsOpen => open;
+        public bool IsMoving => progress != Target;
+        float Target => open ? 1f : 0f;
 
         void Awake() => SetOpen(open, true);
+
+        public void Open() => SetOpen(true);
+        public void Close() => SetOpen(false);
 
         [ContextMenu("Toggle opening")]
         public void Toggle() => SetOpen(!open, !Application.isPlaying);
@@ -31,7 +37,7 @@ namespace Home
         {
             open = value;
             if (!immediate) return;
-            progress = open ? 1f : 0f;
+            progress = Target;
             ApplyPose(progress);
         }
 
@@ -40,9 +46,8 @@ namespace Home
             if (Keyboard.current != null && shortcut != Key.None && Keyboard.current[shortcut].wasPressedThisFrame)
                 Toggle();
 
-            float target = open ? 1f : 0f;
-            if (progress == target) return;
-            progress = Mathf.MoveTowards(progress, target, Time.deltaTime / duration);
+            if (!IsMoving) return;
+            progress = Mathf.MoveTowards(progress, Target, Time.deltaTime / duration);
             ApplyPose(Mathf.SmoothStep(0f, 1f, progress));
         }
 
