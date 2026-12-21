@@ -87,5 +87,22 @@ NavMeshProjectSettings:
     accuratePlacement: 0
     debug:
       m_Flags: 0
+  - serializedVersion: 2
+    agentTypeID: 1940027
+    agentRadius: 0.26
+    agentHeight: 0.79
+    agentSlope: 45
+    agentClimb: 0.06
+    ledgeDropHeight: 0
+    maxJumpAcrossDistance: 0
+    minRegionArea: 0.05
+    manualCellSize: 1
+    cellSize: 0.035
+    manualTileSize: 0
+    tileSize: 256
+    accuratePlacement: 0
+    debug:
+      m_Flags: 0
   m_SettingNames:
   - Humanoid
+  - Cat

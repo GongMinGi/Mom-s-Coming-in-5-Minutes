@@ -37,7 +37,12 @@ namespace MomsComing.PlanterPrototype
             }
 
             foreach (var piece in assembly.Pieces)
-                if (piece != null && piece.Shard != null) releasedShards.Add(piece.Shard);
+                if (piece != null && piece.Shard != null)
+                {
+                    releasedShards.Add(piece.Shard);
+                    // Clear returns the assembly anchor to the left; keep a centered failed pot in place.
+                    piece.Shard.transform.SetParent(piece.Shard.planter != null ? piece.Shard.planter.debrisRoot : null, true);
+                }
             // Destroy is deferred: Clear also disables every helper trigger immediately.
             assembly.Clear();
 

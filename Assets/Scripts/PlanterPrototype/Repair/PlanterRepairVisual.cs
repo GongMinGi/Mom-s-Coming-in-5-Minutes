@@ -8,6 +8,10 @@ namespace MomsComing.PlanterPrototype
         [SerializeField] private Material selectedMaterial, targetMaterial;
         [SerializeField] private Color guideColor = new Color(.73f, .87f, .92f, .22f);
         [SerializeField] private Color targetColor = new Color(1f, .76f, .22f, .95f);
+        [SerializeField, Min(.0001f), Tooltip("Base width of the black seams in world units.")]
+        private float crackWidth = .006f;
+        [SerializeField, Min(.1f), Tooltip("Black seam width multiplier. 1.5 is 50% thicker than the original.")]
+        private float crackWidthMultiplier = 1.5f;
         private PlanterRepairPiece selected;
         private PlanterRepairOutline target;
         /// <summary>선택한 조각과 대응 가이드를 강조한다.</summary>
@@ -31,14 +35,14 @@ namespace MomsComing.PlanterPrototype
         {
             if (selected)
             {
-                if (selected.IsSnapped) selected.SetCrackVisible();
+                if (selected.IsSnapped) selected.SetCrackVisible(crackWidth * crackWidthMultiplier);
                 else selected.HideOutline();
             }
             if (target) target.SetStyle(guideColor, .002f, false);
             selected=null; target=null;
         }
         /// <summary>맞춰진 조각의 외부 파단 경계에 검은 균열을 표시한다.</summary>
-        public void ShowCrack(PlanterRepairPiece piece) { if (piece) piece.SetCrackVisible(); }
+        public void ShowCrack(PlanterRepairPiece piece) { if (piece) piece.SetCrackVisible(crackWidth * crackWidthMultiplier); }
         private void OnDisable() => ClearHighlight();
     }
 }

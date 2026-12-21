@@ -14,6 +14,7 @@ namespace MomsComing.PlanterPrototype
         private Pose pilePose;
         private GameObject selection;
         private PlanterRepairOutline outline;
+        private float crackWidth = .006f;
         /// <summary>조각 데이터와 선택용 트리거를 초기화한다.</summary>
         public void Initialize(PlanterShardInteractable shard, Transform target, int layer)
         {
@@ -77,7 +78,8 @@ namespace MomsComing.PlanterPrototype
             if (outline) outline.SetStyle(color, width, showThrough);
         }
         public void HideOutline() { if (outline) outline.SetVisible(false); }
-        public void SetCrackVisible() => SetOutline(new Color(.025f, .018f, .015f, 1f), .006f, false);
+        public void SetCrackVisible() => SetOutline(new Color(.025f, .018f, .015f, 1f), crackWidth, false);
+        public void SetCrackVisible(float width) { crackWidth = width; SetCrackVisible(); }
         public void Dispose(bool keepCrack = false)
         {
             if (selection != null) { selection.SetActive(false); Destroy(selection); }

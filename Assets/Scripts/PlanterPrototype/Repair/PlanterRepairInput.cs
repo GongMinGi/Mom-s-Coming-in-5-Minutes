@@ -19,10 +19,21 @@ namespace MomsComing.PlanterPrototype
         private Plane dragPlane;
         private Vector2 pressPointer, grabOffset;
         private bool pointerHeld, dragging;
+        public float RotationSensitivity => rotationSensitivity;
         /// <summary>수리 상태에서만 입력을 처리한다.</summary>
         private void Update()
         {
             if (!repair || !assembly || !visual || !viewCamera) return;
+            if (repair.State == PlanterRepairState.Gluing)
+            {
+                ResetInput();
+#if ENABLE_INPUT_SYSTEM
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) repair.CancelRepair();
+#else
+                if (Input.GetKeyDown(KeyCode.Escape)) repair.CancelRepair();
+#endif
+                return;
+            }
             if(repair.State!=PlanterRepairState.Assembling) { ResetInput(); return; }
 #if ENABLE_INPUT_SYSTEM
             var mouse=Mouse.current; var keyboard=Keyboard.current;
