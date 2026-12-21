@@ -26,6 +26,7 @@ namespace MomsComing.PlanterPrototype
         public int ShardCount => ceramicShards == null ? 0 : ceramicShards.Length;
         public float BrokenAt { get; private set; }
         public event System.Action Resetting;
+        public event System.Action<BreakablePlanter> Fractured;
 
         private Vector3 startPosition;
         private Quaternion startRotation;
@@ -78,8 +79,17 @@ namespace MomsComing.PlanterPrototype
             shardPoses = new PartPose[ceramicShards.Length];
             for (int i = 0; i < ceramicShards.Length; i++)
                 shardPoses[i] = new PartPose(ceramicShards[i].transform);
-            plantPose = new PartPose(plantBody.transform);
+            if (plantBody) plantPose = new PartPose(plantBody.transform);
             soilPose = new PartPose(looseSoil);
+        }
+
+        // The house can swap plants. A later repair must never pull a transplanted
+        // root ball back out of its new pot. Call after positioning the new plant.
+        public void SetPlant(Rigidbody plant, Transform soilOutlet)
+        {
+            plantBody = plant;
+            outlet = soilOutlet;
+            plantPose = plant ? new PartPose(plant.transform) : default;
         }
 
         /// <summary>파괴 전 조각의 로컬 위치와 회전을 반환한다.</summary>
@@ -150,19 +160,20 @@ namespace MomsComing.PlanterPrototype
                 Physics.IgnoreCollision(ceramicShards[i].GetComponent<Collider>(),
                     ceramicShards[j].GetComponent<Collider>(), true);
 
-            plantBody.transform.SetParent(debrisRoot, true);
-            plantBody.position += Vector3.up * 0.035f;
-            Activate(plantBody);
-            plantBody.linearVelocity = new Vector3(0.55f, 0.65f, -0.26f) + Vector3.ProjectOnPlane(velocity, Vector3.up) * 0.25f;
-            plantBody.angularVelocity = new Vector3(-1.7f, 0.25f, -2.4f);
-            looseSoil.SetParent(plantBody.transform, true);
-            // Once its container opens, the loose volume collapses into the root
-            // area. The emitted grains represent the material leaving this volume.
-            looseSoil.localPosition = new Vector3(0f, -0.11f, 0f);
-            looseSoil.localRotation = Quaternion.identity;
-            looseSoil.localScale = new Vector3(0.6f, 0.45f, 0.6f);
-            spill.Begin(outlet, looseSoil, plantBody.linearVelocity);
-            Debug.Log($"[PlanterPrototype] Fractured into {ShardCount} ceramic pieces, a separate plant, and a continuous soil stream.", this);
+            if (plantBody)
+            {
+                plantBody.transform.SetParent(debrisRoot, true);
+                plantBody.position += Vector3.up * 0.035f;
+                Activate(plantBody);
+                plantBody.linearVelocity = new Vector3(0.55f, 0.65f, -0.26f) + Vector3.ProjectOnPlane(velocity, Vector3.up) * 0.25f;
+                plantBody.angularVelocity = new Vector3(-1.7f, 0.25f, -2.4f);
+                looseSoil.SetParent(plantBody.transform, true);
+                looseSoil.localPosition = new Vector3(0f, -0.11f, 0f);
+                looseSoil.localRotation = Quaternion.identity;
+                looseSoil.localScale = new Vector3(0.6f, 0.45f, 0.6f);
+            }
+            spill.Begin(outlet ? outlet : transform, looseSoil, plantBody ? plantBody.linearVelocity : velocity);
+            Fractured?.Invoke(this);
         }
 
         public void ResetPrototype()
@@ -176,7 +187,7 @@ namespace MomsComing.PlanterPrototype
         /// <summary>Prepares the real shards for a direct glue test without impact forces or spilled soil.</summary>
         public bool PrepareGlueTest()
         {
-            if (IsBroken || !body || !intactCollider || !plantBody || !looseSoil || !debrisRoot || !spill ||
+            if (IsBroken || !body || !intactCollider || !looseSoil || !debrisRoot || !spill ||
                 ceramicShards == null || ceramicShards.Length == 0) return false;
             foreach (Rigidbody shard in ceramicShards)
                 if (!shard || !shard.GetComponent<MeshFilter>()?.sharedMesh) return false;
@@ -194,8 +205,11 @@ namespace MomsComing.PlanterPrototype
                 shard.detectCollisions = false;
                 shard.transform.SetParent(debrisRoot, true);
             }
-            MakeDormant(plantBody);
-            SetColliders(plantBody, false);
+            if (plantBody)
+            {
+                MakeDormant(plantBody);
+                SetColliders(plantBody, false);
+            }
             IsBroken = true;
             IsReleased = true;
             BrokenAt = Time.time;
@@ -207,7 +221,7 @@ namespace MomsComing.PlanterPrototype
         public bool CompleteRepair(Pose pose, GameObject appearancePrefab = null)
         {
             Initialize();
-            if (!IsBroken || body == null || intactCollider == null || plantBody == null || looseSoil == null)
+            if (!IsBroken || body == null || intactCollider == null || looseSoil == null)
                 return false;
             RestoreIntact(pose, false);
             if (appearancePrefab != null) ApplyRepairAppearance(appearancePrefab);
@@ -281,12 +295,15 @@ namespace MomsComing.PlanterPrototype
                 MakeDormant(ceramicShards[i]);
                 SetColliders(ceramicShards[i], false);
             }
-            MakeDormant(plantBody);
-            SetColliders(plantBody, false);
+            if (plantBody)
+            {
+                MakeDormant(plantBody);
+                SetColliders(plantBody, false);
+            }
             transform.SetPositionAndRotation(pose.position, pose.rotation);
             for (int i = 0; i < ceramicShards.Length; i++)
                 shardPoses[i].Restore(ceramicShards[i].transform);
-            plantPose.Restore(plantBody.transform);
+            if (plantBody) plantPose.Restore(plantBody.transform);
             soilPose.Restore(looseSoil);
             intactCollider.enabled = true;
             body.detectCollisions = true;

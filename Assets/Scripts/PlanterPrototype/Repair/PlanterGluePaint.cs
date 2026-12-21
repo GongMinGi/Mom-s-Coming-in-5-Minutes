@@ -167,11 +167,13 @@ namespace MomsComing.PlanterPrototype
                 Mesh mesh = piece.GetComponent<MeshFilter>()?.sharedMesh;
                 if (!mesh || !mesh.isReadable) continue;
                 var surface = new Surface { transform = piece.transform, vertices = mesh.vertices };
+                var mask = mesh.uv;
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                 {
                     int[] triangles = mesh.GetTriangles(submesh);
                     for (int i = 0; i + 2 < triangles.Length; i += 3)
-                        surface.triangles.Add(new Triangle(triangles[i], triangles[i + 1], triangles[i + 2], submesh == 0, surface.vertices));
+                        surface.triangles.Add(new Triangle(triangles[i], triangles[i + 1], triangles[i + 2],
+                            PlanterRepairOutline.Exterior(mask, triangles[i], submesh), surface.vertices));
                 }
                 surfaces.Add(surface);
                 AddBoundaries(surface, shared);

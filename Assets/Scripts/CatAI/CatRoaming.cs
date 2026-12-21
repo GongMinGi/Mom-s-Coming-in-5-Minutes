@@ -13,7 +13,7 @@ namespace MomsComing.CatAI
         /// <summary>
         /// 고양이가 현재 수행하는 행동을 구분하는 열거형
         /// </summary>
-        private enum State
+        internal enum State
         {
             Roaming,
             PausingOnFloor,
@@ -78,7 +78,10 @@ namespace MomsComing.CatAI
 
         [Header("휴식 설정")]
         [SerializeField] private Transform bedSpot;
+        [SerializeField] private CatRestArea restArea;
+        internal float RestPrivacyRadius => restPrivacyRadius;
         [SerializeField] private Transform modelRoot;
+        [SerializeField] private SmirkMotion motion;
         [FormerlySerializedAs("bedRestSeconds")]
         [SerializeField, Min(0f)] private float lyingRestSeconds = 8f;
         [SerializeField, Min(0f)] private float restIntervalSeconds = 30f;
@@ -87,6 +90,7 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0.05f)] private float captureWindowSeconds = 0.32f;
 
         private float nextRestTime;
+        private bool resumeFurniture;
         private float captureWindowStart;
         private Vector3 standingPosition;
         private Quaternion standingRotation;
@@ -193,7 +197,8 @@ namespace MomsComing.CatAI
         /// 고양이가 잡기 시도에 반응할 수 있는 상태인지 반환하는 프로퍼티
         /// </summary>
         public bool CanAttemptGrab => isActiveAndEnabled == true && alert != null && alert.HasPlayer == true
-            && escaping == false && angerPending == false && state != State.Angry && state != State.Captured;
+            && escaping == false && angerPending == false && state != State.Angry && state != State.Captured
+            && (!restArea || !restArea.ShouldStartle(alert.PlayerPosition));
 
         /// <summary>
         /// 가까이에서 빗나간 잡기 시도에 놀라 분노하거나 착지 직후 반응하게 하는 메서드
@@ -315,6 +320,7 @@ namespace MomsComing.CatAI
             }
 
             groundPath = new NavMeshPath();
+            if (restArea) nextRestTime = Time.time + Random.Range(.1f, .5f) * restIntervalSeconds;
             capture = GetComponent<CatCapture>();
             floorIndex = Random.Range(0, floorPoints.Length);
             BeginMove(State.Roaming, floorPoints[floorIndex].position);
@@ -355,6 +361,8 @@ namespace MomsComing.CatAI
                 return;
             }
 
+            // Proximity also counts when the player is standing still or sneaking.
+            if (restArea && restArea.ShouldStartle(alert.PlayerPosition)) alert.Startle();
             if (alert.IsAngry == true)
             {
                 angerPending = true;
@@ -406,6 +414,16 @@ namespace MomsComing.CatAI
         private void AdvanceState(float deltaTime)
         {
             stateTime += deltaTime;
+            // Roll the time once. If the player is nearby, keep walking and check again
+            // without picking another destination or moving the cushion.
+            if (restArea && Time.time >= nextRestTime &&
+                (state == State.Roaming || state == State.PausingOnFloor || state == State.ApproachingFurniture) &&
+                (!alert || !alert.HasPlayer || (alert.IsCalm && !restArea.Contains(alert.PlayerPosition))))
+            {
+                resumeFurniture = state == State.ApproachingFurniture;
+                TryBeginRest();
+                return;
+            }
             switch (state)
             {
                 case State.Roaming:
@@ -438,6 +456,10 @@ namespace MomsComing.CatAI
                         if (Random.Range(0, 100) < climbChancePercent)
                         {
                             BeginMove(State.JumpingUp, perchPosition);
+                        }
+                        else if (restArea)
+                        {
+                            BeginNextWalk();
                         }
                         else
                         {
@@ -486,7 +508,7 @@ namespace MomsComing.CatAI
                             break;
                         }
                         // 휴식 자리가 없는 기존 씬에서는 착지 직후 배회를 재개함
-                        if (bedSpot != null && modelRoot != null && Time.time >= nextRestTime)
+                        if (!restArea && bedSpot != null && modelRoot != null && Time.time >= nextRestTime)
                         {
                             BeginMove(State.ReturningToBed, bedSpot.position);
                         }
@@ -508,7 +530,8 @@ namespace MomsComing.CatAI
                     // 경계 중에는 누운 자세를 유지하고 분노 한계에 닿으면 경계 처리에서 일어남
                     if (stateTime >= lyingRestSeconds && (alert == null || alert.HasPlayer == false || alert.IsCalm == true))
                     {
-                        BeginNextWalk();
+                        if (restArea && resumeFurniture) BeginMove(State.ApproachingFurniture, approachPosition);
+                        else BeginNextWalk();
                     }
                     break;
 
@@ -610,7 +633,8 @@ namespace MomsComing.CatAI
         private void TryBeginRest()
         {
             bool playerIsWaiting = alert != null && alert.HasPlayer == true
-                && (alert.PlayerPosition - transform.position).sqrMagnitude <= restPrivacyRadius * restPrivacyRadius;
+                && (restArea ? restArea.Contains(alert.PlayerPosition)
+                    : (alert.PlayerPosition - transform.position).sqrMagnitude <= restPrivacyRadius * restPrivacyRadius);
             if (Time.time < nextRestTime || playerIsWaiting == true)
             {
                 BeginNextWalk();
@@ -626,11 +650,12 @@ namespace MomsComing.CatAI
         /// </summary>
         private void EnterState(State nextState)
         {
+            if (motion) motion.Change(nextState);
             if (angerCue != null && (state == State.Angry || nextState == State.Angry))
             {
                 angerCue.SetActive(nextState == State.Angry);
             }
-            if (state == State.Angry && modelRoot != null)
+            if (!motion && state == State.Angry && modelRoot != null)
             {
                 modelRoot.localScale = standingScale;
                 modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
@@ -645,8 +670,8 @@ namespace MomsComing.CatAI
             }
             if (state == State.LyingDown)
             {
-                nextRestTime = Time.time + restIntervalSeconds;
-                if (modelRoot != null)
+                nextRestTime = Time.time + restIntervalSeconds * (restArea ? Random.Range(.2f, 1f) : 1f);
+                if (!motion && modelRoot != null)
                 {
                     modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
                 }
@@ -654,13 +679,13 @@ namespace MomsComing.CatAI
 
             state = nextState;
             stateTime = 0f;
-            if (state == State.Angry && modelRoot != null)
+            if (!motion && state == State.Angry && modelRoot != null)
             {
                 // 몸을 세우고 등을 높여 하악질하는 순간의 실루엣을 강조함
                 modelRoot.localScale = Vector3.Scale(standingScale, new Vector3(1.12f, 1.28f, 0.86f));
                 modelRoot.localRotation = standingRotation * Quaternion.Euler(-10f, 0f, 0f);
             }
-            if (state == State.LyingDown && modelRoot != null)
+            if (!motion && state == State.LyingDown && modelRoot != null)
             {
                 // 이동 기준점은 휴식 자리에 두고 모델만 옆으로 눕힘
                 Vector3 lyingPosition = standingPosition + Vector3.up * lyingBodyHeight;
@@ -756,11 +781,15 @@ namespace MomsComing.CatAI
                 Vector3 target = start.position + direction * 0.35f;
                 if (NavMesh.Raycast(start.position, target, out NavMeshHit hit, filter) == false)
                 {
-                    Vector3 facing = Vector3.Lerp(-away, direction, 0.25f + 0.60f * stride);
-                    TurnTowards(facing, deltaTime);
+                    if (restArea)
+                    {
+                        // Walk has no strafe cycle. Plant the feet until the turn finishes.
+                        if (!TurnTowards(direction, deltaTime)) return;
+                    }
+                    else TurnTowards(Vector3.Lerp(-away, direction, .25f + .60f * stride), deltaTime);
                     float stepSpeed = watchSpeed * (0.12f + 0.88f * stride);
                     Vector3 next = start.position + direction * Mathf.Min(stepSpeed * deltaTime, 0.35f);
-                    next.y = transform.position.y;
+                    next.y = restArea ? FloorHeight(next) : transform.position.y;
                     transform.position = next;
                     return;
                 }
@@ -773,6 +802,7 @@ namespace MomsComing.CatAI
         /// </summary>
         private void StepOnPerch(float deltaTime)
         {
+            if (restArea) return;
             Vector3 across = Vector3.Cross(Vector3.up, perchPosition - approachPosition).normalized;
             Vector3 target = perchPosition + across * (Mathf.Sin(stateTime * 3f) * 0.15f);
             transform.position = Vector3.MoveTowards(transform.position, target, watchSpeed * deltaTime);
@@ -831,6 +861,16 @@ namespace MomsComing.CatAI
             }
 
             route = groundPath.corners;
+            // Skip intermediate polygon corners only if the straight segment stays on the cat mesh.
+            if (motion && route.Length > 2)
+            {
+                int count = 1;
+                for (int i = 1; i < route.Length - 1; i++)
+                    if (NavMesh.Raycast(route[count-1], route[i+1], out _, filter))
+                        route[count++] = route[i];
+                route[count++] = route[route.Length-1];
+                System.Array.Resize(ref route, count);
+            }
             // 첫 꼭짓점은 현재 위치이고 마지막 지점은 바닥이나 방석의 실제 높이에 맞춤
             if (route.Length > 1)
             {
@@ -1130,9 +1170,14 @@ namespace MomsComing.CatAI
             }
 
             Vector3 corner = corners[cornerIndex];
+            if (restArea) corner.y = transform.position.y;
             Vector3 offset = corner - transform.position;
             Vector3 direction = Vector3.ProjectOnPlane(offset, Vector3.up).normalized;
-            TurnTowards(direction, deltaTime);
+            if (!TurnTowards(direction, deltaTime) && restArea)
+            {
+                currentSpeed = 0f;
+                return false;
+            }
             float speedLimit = walkSpeed;
             float speedIncrease = acceleration;
             float braking = deceleration;
@@ -1176,12 +1221,24 @@ namespace MomsComing.CatAI
                 rate = braking;
             }
             currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, rate * deltaTime);
-            transform.position = Vector3.MoveTowards(transform.position, corner, currentSpeed * deltaTime);
-            if (transform.position == corner)
+            Vector3 next = Vector3.MoveTowards(transform.position, corner, currentSpeed * deltaTime);
+            bool arrived = next == corner;
+            if (restArea) next.y = FloorHeight(next);
+            transform.position = next;
+            if (arrived)
             {
                 cornerIndex++;
             }
             return cornerIndex >= corners.Length;
+        }
+
+        // The living room floor is level. Only raise the paws over the fixed cushion.
+        private float FloorHeight(Vector3 position)
+        {
+            if (!bedSpot) return 0f;
+            float distance = Vector3.ProjectOnPlane(position - bedSpot.position, Vector3.up).magnitude;
+            return Mathf.Lerp(bedSpot.position.y, bedSpot.parent.position.y,
+                Mathf.SmoothStep(0f, 1f, (distance - .21f) / .27f));
         }
 
         /// <summary>
@@ -1211,10 +1268,19 @@ namespace MomsComing.CatAI
         private bool Jump(float deltaTime)
         {
             // 반대쪽을 보고 있다면 발을 떼기 전에 먼저 도약 방향으로 몸을 돌림
-            if (TurnTowards(destination - jumpOrigin, deltaTime) == false && escaping == false)
+            if (TurnTowards(destination - jumpOrigin, deltaTime) == false && (!escaping || restArea))
             {
                 stateTime = 0f;
                 return false;
+            }
+            if (motion)
+            {
+                bool up = state == State.JumpingUp;
+                float clipTime = stateTime * (escaping ? 1.4f : 1f);
+                motion.Jump(up, clipTime);
+                float flight = Mathf.InverseLerp(10f / 30f, up ? 23f / 30f : 21f / 30f, clipTime);
+                transform.position = JumpPosition(jumpOrigin, destination, flight);
+                return clipTime >= 1.2f;
             }
             float duration = jumpSeconds;
             if (escaping == true)

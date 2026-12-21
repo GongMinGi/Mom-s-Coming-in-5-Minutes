@@ -31,6 +31,9 @@ namespace Home
         }
 
         public ItemReceiver dustpan;
+        public MomsComing.CatAI.HouseCatInteraction catInteraction;
+        public HousePlanters planters;
+        HouseRepair Repair => planters ? planters.repair : null;
         [SerializeField] BoxCollider broom;
         [SerializeField] Vector3 panPosition = new(-.28f, -.16f, .405f);
         [SerializeField] Vector3 broomPosition = new(.30f, -.185f, .41f);
@@ -39,11 +42,16 @@ namespace Home
         public Hanger[] hangers;
         public bool HoldingDustpan { get; private set; }
         public HouseholdItemId HeldGarment => garment?.id ?? HouseholdItemId.None;
-        protected override Transform HeldTransform => HoldingDustpan ? dustpan.transform : garment?.source;
+        protected override Transform HeldTransform => HoldingDustpan ? dustpan.transform :
+            garment != null ? garment.source : planters && planters.Held ? planters.Held :
+            Repair && Repair.Held ? Repair.Held.transform : catInteraction ? catInteraction.Held : null;
+        protected override Color PromptColor => action == Action.Cat && catInteraction.Ready
+            ? new Color(1f, .86f, .42f) : base.PromptColor;
         protected override string SecondaryPrompt => HoldingDustpan ? panStatus :
-            garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" : null;
+            garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
+            planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
 
-        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store }
+        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, Repair }
         Action action;
         HouseOpening opening;
         ItemReceiver receiver;
@@ -149,6 +157,7 @@ namespace Home
         protected override void ClearFocus()
         {
             base.ClearFocus();
+            if (Repair) Repair.ClearFocus();
             action = Action.None;
             opening = null;
             receiver = null;
@@ -163,9 +172,33 @@ namespace Home
             return FocusResult.Selected;
         }
 
+        protected override bool HandleExtraInput()
+        {
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (!Repair || !Repair.CanStart || keys == null ||
+                !(keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)) return false;
+            return Repair.TryStart();
+        }
+
         protected override FocusResult FocusHit(RaycastHit hit)
         {
             var collider = hit.collider;
+            if (Repair && (!HeldTransform || Repair.Held))
+            {
+                var prompt = Repair.Focus(collider);
+                if (prompt != null) return Select(Action.Repair, prompt);
+                if (collider == Repair.storage.glue.pickupCollider) return FocusResult.Ignore;
+            }
+            if (planters && (!HeldTransform || planters.Held))
+            {
+                string prompt = planters.Focus(collider);
+                if (prompt != null) return Select(Action.Planter, prompt);
+            }
+            if (catInteraction && !HoldingDustpan && garment == null && !(planters && planters.Held) && !(Repair && Repair.Held))
+            {
+                string prompt = catInteraction.Focus(collider);
+                if (prompt != null) return Select(Action.Cat, prompt);
+            }
             opening = collider.GetComponentInParent<HouseOpening>();
             if (opening != null && opening.isActiveAndEnabled)
                 return Select(Action.Toggle, opening.IsOpen ? "[E] 닫기" : "[E] 열기");
@@ -206,6 +239,15 @@ namespace Home
             if (viewCamera == null) return false;
             switch (action)
             {
+                case Action.Repair:
+                    if (!Repair.Use()) return false;
+                    break;
+                case Action.Planter:
+                    if (!planters.Use(viewCamera)) return false;
+                    break;
+                case Action.Cat:
+                    if (!catInteraction.Use()) return false;
+                    break;
                 case Action.Toggle:
                     opening.Toggle();
                     break;

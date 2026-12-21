@@ -21,6 +21,7 @@ namespace MomsComing
         public string FocusPrompt { get; protected set; } = string.Empty;
         public bool IntroActive { get; internal set; }
         protected virtual string SecondaryPrompt => null;
+        protected virtual Color PromptColor => Color.white;
         protected abstract Transform HeldTransform { get; }
         protected enum FocusResult { Ignore, Blocked, Selected }
         protected abstract FocusResult FocusHit(RaycastHit hit);
@@ -113,7 +114,7 @@ namespace MomsComing
                 Rect area = new Rect(Screen.width * 0.5f - 150f, Screen.height * 0.5f + 18f, 300f, 30f);
                 GUI.color = new Color(0f, 0f, 0f, 0.85f);
                 GUI.Label(new Rect(area.x + 1f, area.y + 1f, area.width, area.height), FocusPrompt, promptStyle);
-                GUI.color = Color.white;
+                GUI.color = PromptColor;
                 GUI.Label(area, FocusPrompt, promptStyle);
             }
             string secondary = SecondaryPrompt;

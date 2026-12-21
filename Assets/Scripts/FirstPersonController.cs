@@ -16,6 +16,8 @@ namespace StarterAssets
 		public float MoveSpeed = 4.0f;
 		[Tooltip("Sprint speed of the character in m/s")]
 		public float SprintSpeed = 6.0f;
+		[Tooltip("Hold Ctrl to approach quietly. Leave at zero to keep standard movement.")]
+		[Min(0)] public float QuietWalkSpeed;
 		[Tooltip("Rotation speed of the character")]
 		public float RotationSpeed = 1.0f;
 		[Tooltip("Acceleration and deceleration")]
@@ -155,6 +157,10 @@ namespace StarterAssets
 		{
 			// set target speed based on move speed, sprint speed and if sprint is pressed
 			float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
+#if ENABLE_INPUT_SYSTEM && STARTER_ASSETS_PACKAGES_CHECKED
+			if (QuietWalkSpeed > 0 && Keyboard.current != null && Keyboard.current.ctrlKey.isPressed)
+				targetSpeed = QuietWalkSpeed;
+#endif
 
 			// a simplistic acceleration and deceleration designed to be easy to remove, replace, or iterate upon
 

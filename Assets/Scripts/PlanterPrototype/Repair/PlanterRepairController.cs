@@ -35,6 +35,19 @@ namespace MomsComing.PlanterPrototype
         public PlanterRepairState State { get; private set; }
         public bool IsActive => State != PlanterRepairState.Inactive;
         public bool HasGlue => hasGlue;
+        private System.Action<bool> switchMode;
+        private System.Func<BreakablePlanter, bool> restoreShell;
+
+        // The house spawns its pots per round and owns the destination slot.
+        public void BindHouse(BreakablePlanter shell, System.Action<bool> mode,
+            System.Func<BreakablePlanter, bool> restore)
+        {
+            if (IsActive) throw new System.InvalidOperationException("Cannot replace a repair in progress");
+            planter = shell;
+            switchMode = mode;
+            restoreShell = restore;
+            SubscribeToPlanter();
+        }
 
         private void OnEnable() => SubscribeToPlanter();
 
@@ -129,7 +142,7 @@ namespace MomsComing.PlanterPrototype
         {
             if (!isActiveAndEnabled || IsActive || surface == null || !surface.CanRepair ||
                 planter == null || !planter.IsBroken || planter.ShardCount == 0 ||
-                player == null || repairCamera == null || !repairCamera.IsReady ||
+                (player == null && switchMode == null) || repairCamera == null || !repairCamera.IsReady ||
                 assembly == null || !assembly.IsReady || collapse == null || view == null || visual == null ||
                 (glueMinigame != null && !glueMinigame.IsReady))
                 return false;
@@ -142,7 +155,8 @@ namespace MomsComing.PlanterPrototype
             SubscribeToPlanter();
             activeSurface = surface;
             State = PlanterRepairState.Assembling;
-            player.SetRepairMode(true);
+            if (switchMode != null) switchMode(true);
+            else player.SetRepairMode(true);
             repairCamera.EnterRepair();
             assembly.Prepare(planter, shards);
             view.Show();
@@ -219,7 +233,8 @@ namespace MomsComing.PlanterPrototype
             for (int i = 0; i < restoredShards.Length; i++) restoredShards[i] = assembly.Pieces[i].Shard;
             // Disable temporary selection triggers before restoring the real collider hierarchy.
             assembly.Clear(glueMinigame == null || keepGlue);
-            if (!planter.CompleteRepair(repairedPose, resultModel))
+            bool restored = restoreShell != null ? restoreShell(planter) : planter.CompleteRepair(repairedPose, resultModel);
+            if (!restored)
             {
                 retainedGlue?.Dispose();
                 // Invalid/destroyed plant references must never strand frozen repair pieces.
@@ -273,7 +288,8 @@ namespace MomsComing.PlanterPrototype
             if (glueMinigame != null) glueMinigame.Clear();
             if (view != null) view.Hide();
             if (repairCamera != null) repairCamera.ExitRepair();
-            if (player != null) player.SetRepairMode(false);
+            if (switchMode != null) switchMode(false);
+            else if (player != null) player.SetRepairMode(false);
             activeSurface = null;
             State = PlanterRepairState.Inactive;
         }
