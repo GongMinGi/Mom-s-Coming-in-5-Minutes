@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -23,6 +25,8 @@ namespace MomsComing
         protected virtual string SecondaryPrompt => null;
         protected virtual Color PromptColor => Color.white;
         protected abstract Transform HeldTransform { get; }
+        protected virtual Transform OtherHand => null;
+        readonly HeldItemView heldView = new();
         protected enum FocusResult { Ignore, Blocked, Selected }
         protected abstract FocusResult FocusHit(RaycastHit hit);
         protected abstract bool InteractWithFocus();
@@ -32,6 +36,27 @@ namespace MomsComing
         private Texture2D dotTexture;
         private GUIStyle promptStyle;
         private Font promptFont;
+
+        protected void OnEnable()
+        {
+            RenderPipelineManager.beginContextRendering += BeginView;
+            RenderPipelineManager.endContextRendering += EndView;
+        }
+
+        protected void OnDisable()
+        {
+            RenderPipelineManager.beginContextRendering -= BeginView;
+            RenderPipelineManager.endContextRendering -= EndView;
+            heldView.Dispose();
+        }
+
+        void BeginView(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            if (viewCamera && cameras.Contains(viewCamera))
+                heldView.Begin(viewCamera, HeldTransform, OtherHand);
+        }
+
+        void EndView(ScriptableRenderContext context, List<Camera> cameras) => heldView.End();
 
         protected void Update()
         {

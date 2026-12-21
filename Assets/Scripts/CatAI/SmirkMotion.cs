@@ -20,6 +20,9 @@ namespace MomsComing.CatAI
         int mouth, tongue;
         float eatingStart;
         bool jumping;
+        const float JumpClipLength = 1.2f;
+        internal const float TakeoffTime = 10f / 30f;
+        internal static float ContactTime(bool up) => (up ? 23f : 21f) / 30f;
 
         void Awake()
         {
@@ -39,13 +42,24 @@ namespace MomsComing.CatAI
             animator.CrossFadeInFixedTime(id, blend, 0, 0);
         }
 
-        internal void Change(State next)
+        internal void Change(State next, float fleeJumpRate)
         {
             bool wasResting = state == State.LyingDown;
             state = next;
             jumping = false;
+            // Blend directly between running and the airborne portions of both clips.
+            if (fleeJumpRate > 0f && (next == State.JumpingUp || next == State.JumpingDown))
+            {
+                jumping = true;
+                clip = Animator.StringToHash(next == State.JumpingUp ? "Base Layer.JumpUp" : "Base Layer.JumpDown");
+                animator.speed = fleeJumpRate;
+                // Use a normalized offset so playback speed cannot shift the takeoff pose.
+                animator.CrossFade(clip, .08f, 0, TakeoffTime / JumpClipLength);
+                return;
+            }
             switch (next)
             {
+                case State.Fleeing when fleeJumpRate > 0f: Play("Run", 1f, .05f); break;
                 case State.LyingDown: Play("Loaf", 1, .24f); break;
                 case State.Angry: Play("Hiss", 1.4f); break;
                 case State.Captured: Play("Struggle", 1, .14f); break;
@@ -62,7 +76,7 @@ namespace MomsComing.CatAI
             jumping = true;
             // Sync the paws to the same takeoff and contact frames as the trajectory.
             clip = Animator.StringToHash(up ? "Base Layer.JumpUp" : "Base Layer.JumpDown");
-            animator.Play(clip, 0, Mathf.Clamp01(seconds / 1.2f));
+            animator.Play(clip, 0, Mathf.Clamp01(seconds / JumpClipLength));
             animator.speed = 0;
         }
 

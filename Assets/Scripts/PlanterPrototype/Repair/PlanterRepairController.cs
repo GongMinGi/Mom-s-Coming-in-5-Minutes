@@ -216,7 +216,6 @@ namespace MomsComing.PlanterPrototype
                 yield return new WaitForSecondsRealtime(resultDelay);
                 if (failed)
                 {
-                    glueMinigame.Clear();
                     yield return CollapseAndExit();
                     yield break;
                 }
@@ -244,8 +243,10 @@ namespace MomsComing.PlanterPrototype
             // A shard dragged to a screen corner is still on the camera's drag plane.
             foreach (var piece in assembly.Pieces)
                 if (piece && piece.transform.parent == assembly.DraggingRoot) assembly.ReturnToPile(piece);
-            yield return collapse.Collapse(assembly);
-            ExitRepair();
+            // Return the view as the shards fall. Keep the session busy until friction is restored.
+            RestoreFirstPerson();
+            yield return StartCoroutine(collapse.Collapse(assembly));
+            State = PlanterRepairState.Inactive;
         }
 
         private IEnumerator CompleteRepair()
@@ -315,13 +316,19 @@ namespace MomsComing.PlanterPrototype
 
         private void ExitRepair()
         {
+            // An external reset can interrupt the slide after control has already returned.
+            if (State != PlanterRepairState.Collapsing) RestoreFirstPerson();
+            State = PlanterRepairState.Inactive;
+        }
+
+        private void RestoreFirstPerson()
+        {
             if (glueMinigame != null) glueMinigame.Clear();
             if (view != null) view.Hide();
             if (repairCamera != null) repairCamera.ExitRepair();
             if (switchMode != null) switchMode(false);
             else if (player != null) player.SetRepairMode(false);
             activeSurface = null;
-            State = PlanterRepairState.Inactive;
         }
 
         public void SetHasGlue(bool value)

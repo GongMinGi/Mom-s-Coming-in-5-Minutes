@@ -9,6 +9,10 @@ namespace MomsComing.CatAI
     {
         [SerializeField] private Transform approach;
         [SerializeField] private Transform perch;
+        [SerializeField, Range(1, 100), Tooltip("일반 배회 중 이 가구를 선택할 상대 가중치. 도주에는 적용되지 않습니다.")]
+        private int roamWeight = 1;
+        public int RoamWeight => roamWeight;
+
         [Tooltip("Turn parallel to a narrow ledge during the upward jump.")]
         public bool landSideways;
 
