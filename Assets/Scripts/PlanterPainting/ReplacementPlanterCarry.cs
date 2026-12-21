@@ -29,6 +29,10 @@ namespace MomsComing.PlanterPainting
         private Rigidbody[] planterBodies;
         private RigidbodyInterpolation[] previousInterpolation;
         private bool held;
+        /// <summary>
+        /// 플레이어가 현재 손에 든 물감 통을 반환하는 프로퍼티
+        /// </summary>
+        public PaintJar HeldPaint { get; private set; }
         private string prompt;
         private GUIStyle hintStyle;
         private Font hintFont;
@@ -67,6 +71,11 @@ namespace MomsComing.PlanterPainting
 
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             Physics.Raycast(ray, out RaycastHit hit, reach, roomLayers, QueryTriggerInteraction.Ignore);
+            // 하나의 조준 판정과 E 입력을 공유하여 같은 프레임에 두 물건을 집지 않게 함
+            if (HandlePaint(ray, hit, keys.eKey.wasPressedThisFrame) == true)
+            {
+                return;
+            }
             if (planter.IsBroken == true)
             {
                 prompt = "화분이 깨졌다   [R] 다시 시도";
@@ -107,6 +116,50 @@ namespace MomsComing.PlanterPainting
                     planter.Release(Vector3.Dot(ray.direction, Vector3.up) >= 0f);
                 }
             }
+        }
+
+        /// <summary>
+        /// 조준한 물감을 집거나 교체하고 든 물감은 조준한 위치에서 놓는 메서드
+        /// </summary>
+        private bool HandlePaint(Ray ray, RaycastHit hit, bool pressed)
+        {
+            PaintJar focused = hit.collider != null ? hit.collider.GetComponentInParent<PaintJar>() : null;
+            if (focused == null && HeldPaint == null)
+            {
+                return false;
+            }
+            if (held == true)
+            {
+                prompt = "화분을 먼저 내려놓으세요";
+                return true;
+            }
+            Vector3 dropPosition = Vector3.zero;
+            if (HeldPaint != null && TryGetDropPosition(ray, hit, HeldPaint.DropBounds, out dropPosition) == false)
+            {
+                prompt = "물감을 내려놓을 공간이 필요해요";
+                return true;
+            }
+            if (focused == null)
+            {
+                prompt = "[E] " + HeldPaint.ColorName + " 물감 놓기";
+            }
+            else
+            {
+                prompt = "[E] " + focused.ColorName + (HeldPaint == null ? " 물감 들기" : " 물감으로 교체");
+            }
+            if (pressed == true)
+            {
+                if (HeldPaint != null)
+                {
+                    HeldPaint.DropAt(dropPosition);
+                }
+                HeldPaint = focused;
+                if (HeldPaint != null)
+                {
+                    HeldPaint.PickUp(viewCamera.transform);
+                }
+            }
+            return true;
         }
 
         /// <summary>

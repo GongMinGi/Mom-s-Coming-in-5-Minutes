@@ -127,8 +127,7 @@ namespace MomsComing.CatAI
             switch (interaction)
             {
                 case Interaction.PickUpTreat:
-                    treatPacket.SetParent(playerCamera.transform, true);
-                    treatPacket.SetLocalPositionAndRotation(new Vector3(0.17f, -0.14f, 0.49f), Quaternion.Euler(-55f, -12f, 0f));
+                    MomsComing.Interaction.SmallItemHandPose.Attach(treatPacket, playerCamera.transform);
                     holdingTreat = true;
                     break;
                 case Interaction.OfferTreat:
