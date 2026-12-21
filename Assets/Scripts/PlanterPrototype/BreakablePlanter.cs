@@ -34,6 +34,10 @@ namespace MomsComing.PlanterPrototype
         private PartPose soilPose;
         private Vector3 incomingVelocity;
         private bool initialized;
+        private GameObject repairAppearance;
+        private Renderer[] replacedRenderers;
+        private bool[] replacedRendererStates;
+        private PlanterGluePaint.RetainedMarks repairGlue;
 
         private struct PartPose
         {
@@ -112,6 +116,8 @@ namespace MomsComing.PlanterPrototype
         {
             Initialize();
             if (IsBroken) return;
+            ClearRepairGlue();
+            ClearRepairAppearance();
             IsBroken = true;
             IsReleased = true;
             BrokenAt = Time.time;
@@ -167,18 +173,104 @@ namespace MomsComing.PlanterPrototype
             RestoreIntact(new Pose(startPosition, startRotation), true);
         }
 
+        /// <summary>Prepares the real shards for a direct glue test without impact forces or spilled soil.</summary>
+        public bool PrepareGlueTest()
+        {
+            if (IsBroken || !body || !intactCollider || !plantBody || !looseSoil || !debrisRoot || !spill ||
+                ceramicShards == null || ceramicShards.Length == 0) return false;
+            foreach (Rigidbody shard in ceramicShards)
+                if (!shard || !shard.GetComponent<MeshFilter>()?.sharedMesh) return false;
+
+            Initialize();
+            ClearRepairGlue();
+            ClearRepairAppearance();
+            spill.Clear();
+            MakeDormant(body);
+            intactCollider.enabled = false;
+            foreach (Rigidbody shard in ceramicShards)
+            {
+                MakeDormant(shard);
+                SetColliders(shard, false);
+                shard.detectCollisions = false;
+                shard.transform.SetParent(debrisRoot, true);
+            }
+            MakeDormant(plantBody);
+            SetColliders(plantBody, false);
+            IsBroken = true;
+            IsReleased = true;
+            BrokenAt = Time.time;
+            Physics.SyncTransforms();
+            return true;
+        }
+
         /// <summary>Restore the real planter at the assembly anchor, including plant and soil.</summary>
-        public bool CompleteRepair(Pose pose)
+        public bool CompleteRepair(Pose pose, GameObject appearancePrefab = null)
         {
             Initialize();
             if (!IsBroken || body == null || intactCollider == null || plantBody == null || looseSoil == null)
                 return false;
             RestoreIntact(pose, false);
+            if (appearancePrefab != null) ApplyRepairAppearance(appearancePrefab);
             return true;
+        }
+
+        /// <summary>Attach actual white glue marks after restoring the existing repaired planter.</summary>
+        public void SetRepairGlue(PlanterGluePaint.RetainedMarks marks)
+        {
+            if (ReferenceEquals(repairGlue, marks)) return;
+            ClearRepairGlue();
+            repairGlue = marks;
+        }
+
+        private void ClearRepairGlue()
+        {
+            repairGlue?.Dispose();
+            repairGlue = null;
+        }
+
+        private void ApplyRepairAppearance(GameObject prefab)
+        {
+            var renderers = new System.Collections.Generic.List<Renderer>();
+            foreach (var shard in ceramicShards)
+                renderers.AddRange(shard.GetComponentsInChildren<Renderer>());
+            replacedRenderers = renderers.ToArray();
+            replacedRendererStates = new bool[replacedRenderers.Length];
+            for (int i = 0; i < replacedRenderers.Length; i++)
+            {
+                replacedRendererStates[i] = replacedRenderers[i].enabled;
+                replacedRenderers[i].enabled = false;
+            }
+            repairAppearance = Instantiate(prefab, transform, false);
+            repairAppearance.name = "Repaired pot appearance";
+            repairAppearance.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            // Cosmetic prefabs never replace the working planter physics, plant or soil.
+            foreach (var collider in repairAppearance.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            foreach (var rigidbody in repairAppearance.GetComponentsInChildren<Rigidbody>(true))
+            {
+                rigidbody.isKinematic = true;
+                rigidbody.detectCollisions = false;
+            }
+        }
+
+        private void ClearRepairAppearance()
+        {
+            if (repairAppearance)
+            {
+                repairAppearance.SetActive(false);
+                Destroy(repairAppearance);
+            }
+            repairAppearance = null;
+            if (replacedRenderers != null)
+                for (int i = 0; i < replacedRenderers.Length; i++)
+                    if (replacedRenderers[i]) replacedRenderers[i].enabled = replacedRendererStates[i];
+            replacedRenderers = null;
+            replacedRendererStates = null;
         }
 
         private void RestoreIntact(Pose pose, bool removeCracks)
         {
+            ClearRepairGlue();
+            ClearRepairAppearance();
             spill.Clear();
             MakeDormant(body);
             for (int i = 0; i < ceramicShards.Length; i++)
@@ -229,5 +321,7 @@ namespace MomsComing.PlanterPrototype
         {
             foreach (Collider col in target.GetComponents<Collider>()) col.enabled = enabled;
         }
+
+        private void OnDestroy() => ClearRepairGlue();
     }
 }
