@@ -27,11 +27,11 @@ namespace MomsComing.MomAI
     public enum ToyPlace { Basket, NearPot, Elsewhere }
     public enum MonsteraPlace { InLivingRoomPot, Floor, Veranda, Hidden }
     /// <summary>
-    /// 필레아가 있는 곳. 뽑은 식물은 내려놓을 수 없으므로 숨긴 곳(소파, 쓰레기통, 아이 방)은 엄마가 생각하지 않는다.
+    /// 필레아가 있는 곳. 손에 들거나 바닥에 내려놓은 식물도 원래 베란다 자리에서 빠진 것으로 본다.
     /// InHand: 아이가 뽑아 들고 있다(거실에서 보인다). SoilPot: 베란다 흙 화분에 옮겨 심었다.
-    /// LivingRoomPot: 거실 탁자 화분에 심었다(거실에서 PlantOff로 보인다).
+    /// LivingRoomPot: 거실 탁자 화분에 심었다(거실에서 PlantOff로 보인다). Floor: 바닥에 내려놓았다.
     /// </summary>
-    public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot }
+    public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot, Floor }
     /// <summary>깨진 조각이 있는 곳. 쓰레기통에 버리는 기능은 없으므로 엄마도 생각하지 않는다.</summary>
     public enum ShardsPlace { None, Floor, Sofa, Workbench }
 
@@ -161,7 +161,7 @@ namespace MomsComing.MomAI
             if ((h.pot == PotCondition.Broken || h.pot == PotCondition.Missing) && h.monstera == MonsteraPlace.Floor)
                 seen.Add(Obs.MonsteraFloor);
             if (h.soilOnFloor) seen.Add(Obs.Soil);
-            if (h.pilea == PileaPlace.InHand) seen.Add(Obs.PileaFound);
+            if (h.pilea == PileaPlace.InHand || h.pilea == PileaPlace.Floor) seen.Add(Obs.PileaFound);
             if (h.furAtPot) seen.Add(Obs.FurAtPot);
 
             if (h.vacuum == VacuumPlace.NearPot) seen.Add(Obs.VacuumNearPot);

@@ -53,8 +53,9 @@ namespace Home
             garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
             planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
 
-        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, Repair }
+        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair }
         Action action;
+        Vector3 planterFloorPosition;
         HouseOpening opening;
         ItemReceiver receiver;
         Entry trash, garment;
@@ -161,6 +162,7 @@ namespace Home
         {
             base.ClearFocus();
             if (Repair) Repair.ClearFocus();
+            if (planters) planters.ClearFocus();
             action = Action.None;
             opening = null;
             receiver = null;
@@ -182,6 +184,18 @@ namespace Home
             if (!Repair || !Repair.CanStart || keys == null ||
                 !(keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)) return false;
             return Repair.TryStart();
+        }
+
+        protected override bool FocusFallback(Ray ray)
+        {
+            if (!planters || !planters.Held) return false;
+            if (!planters.TryGetFloorPosition(ray, playerRoot, interactionMask, out planterFloorPosition))
+            {
+                FocusPrompt = "바닥에 내려놓을 공간이 필요합니다";
+                return false;
+            }
+            Select(Action.DropPlanter, planters.FloorPrompt);
+            return true;
         }
 
         protected override FocusResult FocusHit(RaycastHit hit)
@@ -259,6 +273,9 @@ namespace Home
                     break;
                 case Action.Planter:
                     if (!planters.Use(viewCamera)) return false;
+                    break;
+                case Action.DropPlanter:
+                    if (!planters.DropAt(planterFloorPosition)) return false;
                     break;
                 case Action.Cat:
                     if (!catInteraction.Use()) return false;

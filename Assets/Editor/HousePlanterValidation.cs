@@ -259,6 +259,56 @@ public sealed class HousePlanterValidation
             Check(house.ResolveFocus(ray) && house.FocusPrompt.Contains(prompt), prompt+" got "+house.FocusPrompt+" at "+ray);
             Check(house.TryInteract(ray), "use "+prompt);
         }
+        void FloorRoundTrip(string label, BreakablePlanter shell = null, Rigidbody plant = null)
+        {
+            var carried = game.Held;
+            Check(carried && (shell || plant), "floor fixture held " + label);
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "Planter floor validation";
+            floor.transform.position = new Vector3(40, -.1f, 40);
+            floor.transform.localScale = new Vector3(12, .2f, 12);
+            var ray = new Ray(new Vector3(40, 1.6f, 40), Vector3.forward);
+            GameObject obstacle = null;
+            try
+            {
+                obstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                obstacle.transform.position = new Vector3(40, .6f, 40.9f);
+                obstacle.transform.localScale = new Vector3(2, 1.2f, 2);
+                Physics.SyncTransforms();
+                Check(!house.TryInteract(ray) && game.Held == carried,
+                    "occupied floor keeps item in hand " + label);
+                obstacle.SetActive(false);
+                Physics.SyncTransforms();
+
+                Use(ray, shell ? "화분 바닥에 놓기" : "식물 바닥에 놓기");
+                Check(!game.Held && !carried.IsChildOf(house.viewCamera.transform) &&
+                    carried.localScale == Vector3.one && Quaternion.Angle(carried.rotation, Quaternion.identity) < .01f,
+                    "floor restores real pose " + label);
+                var body = shell ? shell.body : plant;
+                var target = shell ? shell.intactCollider : plant.GetComponent<SphereCollider>();
+                Check(body.isKinematic && !body.useGravity && target.enabled &&
+                    target.bounds.min.y >= -.01f && target.bounds.min.y < .08f,
+                    "floor collision and support " + label);
+                if (shell)
+                {
+                    Check(!shell.IsBroken && !shell.IsReleased, "floor keeps pot intact " + label);
+                    if (shell.plantBody)
+                        Check(house.ResolveFocus(new Ray(shell.transform.position + new Vector3(.7f, .46f, 0), Vector3.left)) &&
+                            house.FocusPrompt.Contains("식물 뽑기"), "floor planted leaves selectable " + label);
+                }
+                else Check(plant.GetComponents<Collider>().All(c => c.enabled), "floor plant colliders " + label);
+                Use(new Ray(target.bounds.center + Vector3.right * .7f, Vector3.left),
+                    shell ? "화분 들기" : "식물 줍기");
+                Check(game.Held == carried && !target.enabled, "floor pickup same item " + label);
+            }
+            finally
+            {
+                floor.SetActive(false);
+                Object.Destroy(floor);
+                if (obstacle) { obstacle.SetActive(false); Object.Destroy(obstacle); }
+                Physics.SyncTransforms();
+            }
+        }
         foreach (int i in slots)
         {
             Check(house.ResolveFocus(Side(i,.13f)) && house.FocusPrompt.Contains("화분 들기"), "body slot "+i);
@@ -276,7 +326,17 @@ public sealed class HousePlanterValidation
         }
         Check(leafHit, "aiming at leaves outside stem");
         Check(house.ResolveFocus(Above(empty)) && house.FocusPrompt.Contains("화분 들기"), "aiming at soil");
-        var alternate=game.At(planted).plantBody;
+        foreach (var ceramic in new[] { Ceramic.Fluted, Ceramic.Porcelain })
+        {
+            int index = slots.First(i => game.CeramicAt(i) == ceramic);
+            var shell = game.At(index);
+            Use(Side(index, .14f), "화분 들기");
+            FloorRoundTrip(ceramic.ToString(), shell);
+            Use(Above(index), "화분 놓기");
+            Check(game.At(index) == shell && !game.Held, "floor pot returns to slot " + ceramic);
+        }
+        var carriedPot=game.At(planted);
+        var alternate=carriedPot.plantBody;
         Use(Side(planted,.14f),"화분 들기");
         var bodies=game.Held.GetComponentsInChildren<Rigidbody>();
         var relative=bodies.Select(b=>house.viewCamera.transform.InverseTransformPoint(b.transform.position)).ToArray();
@@ -293,13 +353,19 @@ public sealed class HousePlanterValidation
         house.playerRoot.position=start;
         Shot(house.viewCamera,"Carry",new(.24f,1.54f,4.10f),Pos(0));
         Check(game.Held && alternate.transform.IsChildOf(game.Held) && !game.At(planted),"carry both");
-        Check(!house.TryInteract(Side(empty,.14f)) && !house.TryInteract(new Ray(new Vector3(1,1,1),Vector3.down)), "no swap or free drop");
+        house.ResolveFocus(Side(empty,.14f));
+        Check(!house.FocusPrompt.Contains("화분 놓기") && game.At(empty) && game.Held,
+            "occupied pot cannot be swapped");
+        FloorRoundTrip("Clay with Pilea", carriedPot);
+        Check(alternate.transform.IsChildOf(game.Held) && !game.At(planted), "floor keeps plant in carried pot");
         Use(Above(0),"화분 놓기");
         Check(game.InspectTable()==TableMatch.CeramicOnly, "ceramic only");
         Use(Side(0,.46f),"식물 뽑기");
         Shot(house.viewCamera,"Plant",new(-3.66f,1.52f,Pos(empty).z-.46f),Pos(empty)+Vector3.up*.26f);
         Check(game.Held==alternate.transform && game.InspectTable()==TableMatch.MissingPlant && game.At(0).looseSoil.gameObject.activeSelf, "uproot");
-        Check(!house.TryInteract(Above(planted)), "no plant drop");
+        house.ResolveFocus(Above(planted));
+        Check(!house.FocusPrompt.Contains("심기") && game.Held == alternate.transform, "empty slot is not soil");
+        FloorRoundTrip("Pilea", plant: alternate);
         Use(Above(empty),"심기");
         Check(game.At(empty).plantBody==alternate && !game.Held,"same plant in different pot");
 
@@ -314,7 +380,10 @@ public sealed class HousePlanterValidation
         }
         Check(reachable, "loose root inaccessible");
         Use(rootRay,"식물 줍기");
-        Check(!house.TryInteract(Side(empty,.14f)) && game.Held==original.transform, "occupied");
+        house.ResolveFocus(Side(empty,.14f));
+        Check(!house.FocusPrompt.Contains("심기") && game.At(empty).plantBody == alternate &&
+            game.Held==original.transform, "occupied plant cannot be replaced");
+        FloorRoundTrip("Broadleaf", plant: original);
         Use(Above(0),"심기");
         Check(game.At(0).plantBody==original && game.InspectTable()==TableMatch.Both, "full match");
         Shot(house.viewCamera,"Restored",new(.44f,1.58f,3.47f),Pos(0)+Vector3.up*.36f);

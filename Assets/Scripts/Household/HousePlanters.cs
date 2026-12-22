@@ -34,6 +34,8 @@ namespace Home
             public float depth;
             public Plant plant;
             public Slot slot;
+            public MeshCollider leaves;
+            public CapsuleCollider stalk;
         }
 
         sealed class Slot
@@ -55,13 +57,16 @@ namespace Home
         Plant heldPlant, focusedPlant;
         Pot heldPot, focusedPot;
         Slot focusedSlot;
+        Bounds heldBounds;
         public BreakablePlanter Hero { get; private set; }
         public BreakablePlanter OriginalBalconyPileaPot { get; private set; }
         // Repairing the pot does not erase the accident or its floor evidence.
         public bool IncidentOccurred { get; private set; }
         public Transform Held => heldPot != null ? heldPot.root : heldPlant?.body.transform;
-        public string Hint => heldPot != null ? "표시된 빈 자리에 화분 놓기" :
-            heldPlant != null ? "흙이 든 빈 화분에 심기" : null;
+        public string Hint => heldPot != null ? "빈 자리에 놓거나 [E] 바닥에 내려놓기" :
+            heldPlant != null ? "빈 화분에 심거나 [E] 바닥에 내려놓기" : null;
+        internal string FloorPrompt => heldPot != null ? "[E] 화분 바닥에 놓기" : "[E] 식물 바닥에 놓기";
+        public bool IsHolding(Foliage kind) => heldPlant?.kind == kind || heldPot?.plant?.kind == kind;
 
         // Slot zero is the original table position. Positions 1..6 belong to the balcony.
         public BreakablePlanter At(int index) => slots[index].pot?.shell;
@@ -108,18 +113,24 @@ namespace Home
                 slot.marker.SetPosition(i, new Vector3(.22f * Mathf.Cos(a), .009f, .22f * Mathf.Sin(a)));
             }
 
+            MakePlantAim(anchor, out slot.leaves, out slot.stalk);
+            return slot;
+        }
+
+        static void MakePlantAim(Transform parent, out MeshCollider leaves, out CapsuleCollider stalk)
+        {
             // Raycast the actual leaves. Gaps between leaves still expose the ceramic and soil.
             // The query mesh stays on the stationary slot and never becomes a dynamic nonconvex collider.
             var aim = new GameObject("Plant aim").transform;
-            aim.SetParent(anchor, false);
-            slot.leaves = aim.gameObject.AddComponent<MeshCollider>();
-            slot.leaves.excludeLayers = ~0;
-            slot.stalk = aim.gameObject.AddComponent<CapsuleCollider>();
-            slot.stalk.isTrigger = true;
-            slot.stalk.radius = .042f;
-            slot.stalk.center = Vector3.up * .33f;
-            slot.stalk.height = .25f;
-            return slot;
+            aim.SetParent(parent, false);
+            leaves = aim.gameObject.AddComponent<MeshCollider>();
+            leaves.excludeLayers = ~0;
+            stalk = aim.gameObject.AddComponent<CapsuleCollider>();
+            stalk.isTrigger = true;
+            stalk.radius = .042f;
+            stalk.center = Vector3.up * .33f;
+            stalk.height = .25f;
+            leaves.enabled = stalk.enabled = false;
         }
 
         public void RestartRound()
@@ -164,6 +175,7 @@ namespace Home
                 depth = shell.plantBody.transform.localPosition.y };
             slot.pot = pot;
             pots.Add(pot);
+            MakePlantAim(round, out pot.leaves, out pot.stalk);
             shell.Fractured += OnBroken;
 
             // These art prefabs ship planted. Discard the bundled plant when the draw calls
@@ -210,7 +222,7 @@ namespace Home
                 pot.plant.owner = null;
                 pot.plant = null;
             }
-            pot.slot.pot = null;
+            if (pot.slot != null) pot.slot.pot = null;
             pot.slot = null;
             RefreshTargets();
         }
@@ -226,7 +238,7 @@ namespace Home
                 repair.storage.glue.ResetPickup();
         }
 
-        // For a future incident trigger. No player input drops the pot.
+        // External incidents can fracture a pot independently of gentle player placement.
         public bool TryFracture(int index)
         {
             if (index < 0 || index >= slots.Length) return false;
@@ -261,19 +273,32 @@ namespace Home
                     (slot != slots[0] || !repair || repair.surface.OccupiedCount == 0);
                 var plant = slot.pot?.plant;
                 bool planted = plant != null && !slot.pot.shell.IsReleased;
-                slot.stalk.enabled = slot.leaves.enabled = planted;
-                if (!planted) continue;
-                slot.leaves.sharedMesh = plant.foliage.sharedMesh;
-                slot.leaves.transform.SetPositionAndRotation(plant.foliage.transform.position, plant.foliage.transform.rotation);
+                RefreshPlantAim(slot.leaves, slot.stalk, planted ? plant : null);
             }
+            foreach (var pot in pots)
+                RefreshPlantAim(pot.leaves, pot.stalk,
+                    pot.slot == null && pot != heldPot && !pot.shell.IsReleased ? pot.plant : null);
             Physics.SyncTransforms();
         }
 
-        internal string Focus(Collider hit)
+        static void RefreshPlantAim(MeshCollider leaves, CapsuleCollider stalk, Plant plant)
+        {
+            stalk.enabled = leaves.enabled = plant != null;
+            if (plant == null) return;
+            leaves.sharedMesh = plant.foliage.sharedMesh;
+            leaves.transform.SetPositionAndRotation(plant.foliage.transform.position, plant.foliage.transform.rotation);
+        }
+
+        internal void ClearFocus()
         {
             focusedSlot = null;
             focusedPot = null;
             focusedPlant = null;
+        }
+
+        internal string Focus(Collider hit)
+        {
+            ClearFocus();
             foreach (var slot in slots)
             {
                 if (heldPot != null)
@@ -295,6 +320,20 @@ namespace Home
                 focusedPot = pot;
                 return heldPlant == null ? "[E] 화분 들기" : "[E] 심기";
             }
+            if (heldPot == null)
+                foreach (var pot in pots)
+                {
+                    if (pot.slot != null || pot.shell.IsReleased) continue;
+                    if (hit == pot.leaves || hit == pot.stalk)
+                    {
+                        if (heldPlant != null) return null;
+                        focusedPlant = pot.plant;
+                        return "[E] 식물 뽑기";
+                    }
+                    if (hit != pot.shell.intactCollider || (heldPlant != null && pot.plant != null)) continue;
+                    focusedPot = pot;
+                    return heldPlant == null ? "[E] 화분 들기" : "[E] 심기";
+                }
             if (!Held && hit.attachedRigidbody)
                 foreach (var plant in plants)
                     if (plant.owner == null && plant.body == hit.attachedRigidbody)
@@ -346,7 +385,7 @@ namespace Home
             else if (focusedPot != null && !focusedPot.shell.IsReleased)
             {
                 heldPot = focusedPot;
-                heldPot.slot.pot = null;
+                if (heldPot.slot != null) heldPot.slot.pot = null;
                 heldPot.slot = null;
                 heldPot.shell.intactCollider.enabled = false;
                 Carry(view, heldPot.plant != null ? 1.05f : .55f);
@@ -359,6 +398,7 @@ namespace Home
 
         void Carry(Camera view, float size)
         {
+            heldBounds = MeshBounds(Held);
             // A kinematic child with interpolation can overwrite its camera-relative
             // transform between physics ticks. This includes all nine visible shards.
             foreach (var body in Held.GetComponentsInChildren<Rigidbody>(true))
@@ -367,6 +407,90 @@ namespace Home
             FirstPersonInteraction.AttachToHand(Held, view.transform, new Vector3(x,-.255f,.54f),
                 Quaternion.Euler(-10,155,4), .30f, size);
             shadows.Apply(Held);
+        }
+
+        static Bounds MeshBounds(Transform root)
+        {
+            var bounds = new Bounds();
+            bool first = true;
+            foreach (var mesh in root.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!mesh.sharedMesh) continue;
+                var local = mesh.sharedMesh.bounds;
+                var matrix = root.worldToLocalMatrix * mesh.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = matrix.MultiplyPoint3x4(new Vector3(
+                        (i & 1) == 0 ? local.min.x : local.max.x,
+                        (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z));
+                    if (first) { bounds = new Bounds(corner, Vector3.zero); first = false; }
+                    else bounds.Encapsulate(corner);
+                }
+            }
+            return bounds;
+        }
+
+        internal bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask, out Vector3 position)
+        {
+            position = default;
+            if (!Held) return false;
+            var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
+            if (forward.sqrMagnitude < .001f)
+                forward = Vector3.ProjectOnPlane(playerRoot ? playerRoot.forward : Vector3.forward, Vector3.up).normalized;
+            float floorLimit = playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
+            foreach (float distance in new[] { .9f, .65f, 1.15f })
+            {
+                var origin = ray.origin + forward * distance;
+                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, mask, QueryTriggerInteraction.Ignore);
+                Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                foreach (var hit in hits)
+                {
+                    if (hit.transform.IsChildOf(Held) || (playerRoot && hit.transform.IsChildOf(playerRoot))) continue;
+                    // Furniture tops and steep surfaces do not count as the floor.
+                    if (hit.normal.y < .95f || hit.point.y > floorLimit) break;
+                    var candidate = hit.point - new Vector3(heldBounds.center.x, heldBounds.min.y, heldBounds.center.z)
+                        + Vector3.up * .015f;
+                    var center = candidate + heldBounds.center;
+                    bool blocked = false;
+                    foreach (var obstacle in Physics.OverlapBox(center, heldBounds.extents + Vector3.one * .005f,
+                        Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                        if (!obstacle.transform.IsChildOf(Held)) { blocked = true; break; }
+                    if (!blocked)
+                        foreach (var obstacle in Physics.RaycastAll(ray.origin, center - ray.origin,
+                            Vector3.Distance(ray.origin, center), mask, QueryTriggerInteraction.Ignore))
+                            if (!obstacle.transform.IsChildOf(Held) &&
+                                !(playerRoot && obstacle.transform.IsChildOf(playerRoot))) { blocked = true; break; }
+                    if (!blocked) { position = candidate; return true; }
+                    break;
+                }
+            }
+            return false;
+        }
+
+        internal bool DropAt(Vector3 position)
+        {
+            if (!Held) return false;
+            shadows.Release();
+            var item = Held;
+            item.SetParent(round, false);
+            item.localScale = Vector3.one;
+            item.SetPositionAndRotation(position, Quaternion.identity);
+            if (heldPot != null)
+            {
+                heldPot.shell.intactCollider.enabled = true;
+                heldPot = null;
+            }
+            else
+            {
+                heldPlant.body.detectCollisions = true;
+                foreach (var collider in heldPlant.body.GetComponents<Collider>()) collider.enabled = true;
+                heldPlant = null;
+            }
+            ClearFocus();
+            RefreshTargets();
+            SoundManager.Play(Cue.Drop);
+            return true;
         }
 
         void OnDestroy() => shadows.Release();

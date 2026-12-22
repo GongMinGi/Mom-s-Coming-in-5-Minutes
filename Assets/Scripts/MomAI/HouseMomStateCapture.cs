@@ -98,7 +98,7 @@ namespace MomsComing.MomAI
             result.pilea = result.clayPotOnShelf ? PileaPlace.InClayPot
                 : pileaInVerandaPot ? PileaPlace.SoilPot
                 : table && planters.PlantAt(0) == Foliage.Pilea ? PileaPlace.LivingRoomPot
-                : PileaPlace.InHand; // 뽑은 식물은 내려놓을 수 없으니 아이 손에 있다.
+                : planters.IsHolding(Foliage.Pilea) ? PileaPlace.InHand : PileaPlace.Floor;
             if (vacuum)
                 result.vacuum = Vector3.Distance(vacuum.transform.position, planters.table.position) < 1.6f ? VacuumPlace.NearPot :
                     (vacuum.transform.position - vacuumHome).sqrMagnitude < .04f ? VacuumPlace.Docked : VacuumPlace.Elsewhere;

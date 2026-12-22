@@ -32,6 +32,7 @@ namespace MomsComing
         protected abstract bool InteractWithFocus();
         protected virtual void ClearFocus() => FocusPrompt = string.Empty;
         protected virtual bool HandleExtraInput() => false;
+        protected virtual bool FocusFallback(Ray ray) => false;
 
         private Texture2D dotTexture;
         private GUIStyle promptStyle;
@@ -98,9 +99,9 @@ namespace MomsComing
 
                 var result = FocusHit(hit);
                 if (result == FocusResult.Selected) return true;
-                if (result == FocusResult.Blocked || !hitCollider.isTrigger) return false;
+                if (result == FocusResult.Blocked || !hitCollider.isTrigger) break;
             }
-            return false;
+            return FocusFallback(ray);
         }
 
         public bool TryInteract()
