@@ -60,7 +60,7 @@ namespace MomsComing
         {
             if (!IsPlaying) return;
             if (source.audioTrackCount > 0 && source.canSetDirectAudioVolume)
-                source.SetDirectAudioVolume(0, volume);
+                source.SetDirectAudioVolume(0, volume * GameSettings.MasterVolume * GameSettings.SFXVolume);
             deadline = Time.realtimeSinceStartupAsDouble + clip.length + 5;
             source.Play();
         }

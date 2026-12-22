@@ -215,6 +215,8 @@ namespace MomsComing.PlanterPrototype
             }
             spill.Begin(outlet ? outlet : transform, looseSoil, plantBody ? plantBody.linearVelocity : velocity);
             MomsComing.MomAI.GameplaySuspicionManager.Instance?.AddSuspicion(60, "화분 파손");
+            SoundManager.PlayAt(Cue.Break, impactPoint);
+            SoundManager.PlayAt(Cue.Scatter, impactPoint);
             Fractured?.Invoke(this);
         }
 

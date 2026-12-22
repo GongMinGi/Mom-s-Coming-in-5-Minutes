@@ -42,7 +42,7 @@ namespace MomsComing
         }
 
         private const int MaxPooledSources = 16;
-        private const string PrefabPath = "Sound/SoundManager";
+        private const string PrefabPath = "SoundManager";
         private static SoundManager instance;
         private static bool isQuitting;
 
@@ -51,9 +51,36 @@ namespace MomsComing
         private readonly List<Voice> voices = new List<Voice>();
         private AudioSource bgm;
         private AudioSource sfx;
+        private AudioSource ui;
+        private readonly Dictionary<Cue, CueBank.Entry> effects = new();
+        private readonly List<AudioClip> prepared = new();
+        internal float EffectsLevel => sfx.volume;
         private float bgmGain = 1f;
         private int nextSource;
         private bool bgmPaused;
+
+        internal bool TryGet(Cue cue, out CueBank.Entry entry) => effects.TryGetValue(cue, out entry);
+
+        public static void Play(Cue cue, float volume = 1f)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.PlaySFX(entry.clip, entry.volume * volume);
+        }
+
+        public static void PlayAt(Cue cue, Vector3 position, float volume = 1f)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.PlaySFXAtPoint(entry.clip, position, entry.volume * volume);
+        }
+
+        public static void PlayUI(Cue cue)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.ui.PlayOneShot(entry.clip, entry.volume);
+        }
 
         /// <summary>
         /// 배치된 관리자를 반환하고 첫 요청 시 관리자가 없으면 공용 프리팹을 생성함
@@ -99,6 +126,22 @@ namespace MomsComing
             DontDestroyOnLoad(gameObject);
             bgm = CreateSource("BGM");
             sfx = CreateSource("SFX");
+            ui = CreateSource("UI");
+            ui.ignoreListenerPause = bgm.ignoreListenerPause = true;
+            ApplyVolumes();
+            var bank = Resources.Load<CueBank>("GameSounds");
+            if (!bank)
+            {
+                Debug.LogError("Missing GameSounds bank.", this);
+                return;
+            }
+            foreach (var original in bank.effects)
+            {
+                var entry = original;
+                entry.clip = entry.Prepare();
+                if (entry.clip != original.clip) prepared.Add(entry.clip);
+                effects.Add(entry.cue, entry);
+            }
         }
 
         /// <summary>
@@ -118,6 +161,7 @@ namespace MomsComing
             {
                 instance = null;
             }
+            foreach (var clip in prepared) Destroy(clip);
         }
 
         /// <summary>
@@ -150,7 +194,7 @@ namespace MomsComing
         /// <summary>
         /// 호출자의 씬 뱅크에서 먼저 찾고 일치하는 키가 없으면 공용 뱅크를 조회함
         /// </summary>
-        private bool TryResolve(string key, GameObject owner, out SoundBank.Entry entry)
+        private bool TryResolve(string key, GameObject owner, out SoundBank.Entry entry, bool warn = true)
         {
             Scene scene = owner != null ? owner.scene : SceneManager.GetActiveScene();
             // 추가 로드된 다른 씬의 뱅크가 같은 키를 가로채지 않도록 소속 씬을 확인함
@@ -170,7 +214,7 @@ namespace MomsComing
             }
 
             entry = null;
-            Debug.LogWarning($"[{scene.name}] 사운드 키 '{key}'를 찾을 수 없음", this);
+            if (warn) Debug.LogWarning($"[{scene.name}] 사운드 키 '{key}'를 찾을 수 없음", this);
             return false;
         }
 
@@ -190,7 +234,7 @@ namespace MomsComing
         /// </summary>
         public void PlayBGM(AudioClip clip, bool loop = true)
         {
-            PlayBGM(clip, loop, 1f);
+            PlayBGM(clip, loop, .26f);
         }
 
         /// <summary>
@@ -283,12 +327,17 @@ namespace MomsComing
         /// <summary>
         /// 등록된 키로 효과음을 조회해 소유자와 연결된 채널에서 재생함
         /// </summary>
-        public void PlayBankSFX(string key, GameObject owner)
+        public void PlayBankSFX(string key, GameObject owner, Cue? fallback = null)
         {
-            if (owner != null && TryResolve(key, owner, out SoundBank.Entry entry) == true)
+            if (owner == null) return;
+            if (TryResolve(key, owner, out SoundBank.Entry entry, !fallback.HasValue))
             {
                 PlayVoice(entry.Clip, owner.transform.position, entry.Volume, entry.Loop,
                     entry.SpatialBlend, key, owner);
+            }
+            else if (fallback.HasValue && TryGet(fallback.Value, out var effect))
+            {
+                PlayVoice(effect.clip, owner.transform.position, effect.volume, false, 1f, key, owner);
             }
         }
 
@@ -356,6 +405,7 @@ namespace MomsComing
             AudioSource source = voice.Source;
             source.transform.position = position;
             source.spatialBlend = spatialBlend;
+            source.minDistance = 1.75f;
             source.volume = sfx.volume * voice.Gain;
             source.loop = loop;
             source.clip = clip;
@@ -392,6 +442,12 @@ namespace MomsComing
         /// 일반 효과음과 풀에서 재생 중인 모든 효과음을 정지함
         /// </summary>
         public void StopAllSFX()
+        {
+            ui.Stop();
+            StopGameplaySFX();
+        }
+
+        public void StopGameplaySFX()
         {
             sfx.Stop();
             foreach (Voice voice in voices)
@@ -443,7 +499,7 @@ namespace MomsComing
         {
             float master = IsMuted == true ? 0f : MasterVolume;
             bgm.volume = master * BGMVolume * bgmGain;
-            sfx.volume = master * SFXVolume;
+            ui.volume = sfx.volume = master * SFXVolume;
             foreach (Voice voice in voices)
             {
                 voice.Source.volume = sfx.volume * voice.Gain;

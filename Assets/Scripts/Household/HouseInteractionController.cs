@@ -304,6 +304,22 @@ namespace Home
                 default:
                     return false;
             }
+            switch (action)
+            {
+                case Action.TakePan:
+                case Action.TakeClothes:
+                    SoundManager.Play(Cue.Pickup);
+                    break;
+                case Action.Sweep:
+                    SoundManager.Play(Cue.Sweep);
+                    break;
+                case Action.ReturnPan:
+                case Action.EmptyPan:
+                case Action.Store:
+                case Action.Hang:
+                    SoundManager.Play(Cue.Drop);
+                    break;
+            }
             ClearFocus();
             return true;
         }

@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using MomsComing;
 #if ENABLE_INPUT_SYSTEM && STARTER_ASSETS_PACKAGES_CHECKED
 using UnityEngine.InputSystem;
 #endif
@@ -138,9 +139,10 @@ namespace StarterAssets
 			{
 				//Don't multiply mouse input by Time.deltaTime
 				float deltaTimeMultiplier = IsCurrentDeviceMouse ? 1.0f : Time.deltaTime;
+				float rotationSpeed = RotationSpeed * MomsComing.GameSettings.LookSensitivity;
 				
-				_cinemachineTargetPitch += _input.look.y * RotationSpeed * deltaTimeMultiplier;
-				_rotationVelocity = _input.look.x * RotationSpeed * deltaTimeMultiplier;
+				_cinemachineTargetPitch += _input.look.y * rotationSpeed * deltaTimeMultiplier;
+				_rotationVelocity = _input.look.x * rotationSpeed * deltaTimeMultiplier;
 
 				// clamp our pitch rotation
 				_cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
@@ -152,6 +154,8 @@ namespace StarterAssets
 				transform.Rotate(Vector3.up * _rotationVelocity);
 			}
 		}
+
+		private SoundLoop footsteps;
 
 		private void Move()
 		{
@@ -202,6 +206,10 @@ namespace StarterAssets
 
 			// move the player
 			_controller.Move(inputDirection.normalized * (_speed * Time.deltaTime) + new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+			float speed = Vector3.ProjectOnPlane(_controller.velocity, Vector3.up).magnitude;
+			if (_controller.isGrounded && speed > .15f)
+				SoundLoop.Refresh(ref footsteps, this, Cue.Barefoot, Mathf.Clamp01(speed / MoveSpeed),
+					Mathf.Clamp(speed / MoveSpeed, .85f, 1.32f));
 		}
 
 		private void JumpAndGravity()

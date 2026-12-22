@@ -75,10 +75,10 @@ namespace MomsComing.CatAI
             switch (action)
             {
                 case Action.Cat: capture.UseFocused(); break;
-                case Action.Place: SetFur(Fur.Scene); break;
-                case Action.Recover: SetFur(Fur.Hand); break;
+                case Action.Place: SetFur(Fur.Scene); SoundManager.Play(Cue.Drop); break;
+                case Action.Recover: SetFur(Fur.Hand); SoundManager.Play(Cue.Pickup); break;
                 // Discarding fur never calls TryReceive or consumes a household trash slot.
-                case Action.Discard: SetFur(Fur.None); break;
+                case Action.Discard: SetFur(Fur.None); SoundManager.Play(Cue.Drop); break;
                 default: return false;
             }
             action = Action.None;
@@ -119,7 +119,8 @@ namespace MomsComing.CatAI
 
         void OnGUI()
         {
-            if (!capture.Gathering || !CanGather || Event.current.type != EventType.Repaint) return;
+            // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
+            if (Time.timeScale == 0f || !capture.Gathering || !CanGather || Event.current.type != EventType.Repaint) return;
             if (label == null)
             {
                 font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 28);

@@ -78,10 +78,12 @@ namespace MomsComing.PlanterPrototype
             FirstPersonInteraction.AttachToHand(transform, cameraTransform, position,
                 Quaternion.Euler(eulerAngles), displaySize, largestDimension);
             heldShadows.Apply(transform);
+            SoundManager.Play(Cue.Pickup);
         }
 
         internal void Place(PlanterPlacementSurface surface, Transform slot)
         {
+            if (IsHeld) SoundManager.Play(Cue.Drop);
             Initialize();
             heldShadows.Release();
             RestoreRepairPhysics();

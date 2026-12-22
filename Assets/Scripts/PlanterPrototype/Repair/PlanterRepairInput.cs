@@ -108,10 +108,12 @@ namespace MomsComing.PlanterPrototype
                 selectedPiece = null;
                 visual.ClearHighlight();
                 visual.ShowCrack(piece);
+                SoundManager.Play(Cue.ShortBeep);
                 repair.EvaluateRepair();
             }
             else
             {
+                SoundManager.Play(Cue.Drop, .55f);
                 assembly.ReturnToPile(piece);
                 piece.BringToFront(viewCamera, assembly.DraggingRoot, assembly.GetSelectionDepth(viewCamera));
             }

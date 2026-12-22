@@ -23,6 +23,7 @@ namespace MomsComing.PlanterPrototype
         public PlanterCountdown countdown = new PlanterCountdown();
 
         private PlanterCountdownView countdownView;
+        private SoundLoop clock, footsteps;
 
         private float yaw;
         private float pitch;
@@ -69,6 +70,7 @@ namespace MomsComing.PlanterPrototype
             if (countdownView != null && (planter.IsBroken || countdown.Current != PlanterCountdown.Phase.Waiting))
             {
                 var previous = countdown.Current;
+                int seconds = countdown.Remaining;
                 double now = Time.realtimeSinceStartupAsDouble;
                 countdown.Tick(now);
 #if (UNITY_EDITOR || DEBUG) && ENABLE_INPUT_SYSTEM
@@ -81,6 +83,13 @@ namespace MomsComing.PlanterPrototype
 #endif
                 if (previous == PlanterCountdown.Phase.Reaction && countdown.Current == PlanterCountdown.Phase.Message)
                     countdownView.Notify();
+                if (countdown.Current == PlanterCountdown.Phase.Playing)
+                {
+                    if (countdown.Remaining > 0 && countdown.Remaining <= 30)
+                        SoundLoop.Refresh(ref clock, this, Cue.Clock);
+                    if (seconds != countdown.Remaining && countdown.Remaining <= 3)
+                        SoundManager.Play(countdown.Remaining == 0 ? Cue.LongBeep : Cue.ShortBeep);
+                }
                 interaction.IntroActive = countdown.InIntro;
             }
             if (IsRepairMode)
@@ -191,6 +200,7 @@ namespace MomsComing.PlanterPrototype
         private void ResetCountdown()
         {
             countdown.Reset();
+            if (clock) clock.Stop();
             countdownView?.StopNotification();
             if (interaction != null) interaction.IntroActive = false;
         }
@@ -211,6 +221,8 @@ namespace MomsComing.PlanterPrototype
             verticalSpeed += Physics.gravity.y * Time.unscaledDeltaTime;
             Vector3 horizontal = player.transform.TransformDirection(new Vector3(input.x, 0f, input.y).normalized);
             player.Move((horizontal * moveSpeed + Vector3.up * verticalSpeed) * Time.unscaledDeltaTime);
+            if (player.isGrounded && Vector3.ProjectOnPlane(player.velocity, Vector3.up).sqrMagnitude > .02f)
+                SoundLoop.Refresh(ref footsteps, this, Cue.Barefoot);
         }
 
         private void SetLooking(bool value)

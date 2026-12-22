@@ -163,9 +163,11 @@ namespace MomsComing.CatAI
                         MomsComing.Interaction.SmallItemHandPose.Attach(treatPacket, playerCamera.transform);
                     }
                     holdingTreat = true;
+                    SoundManager.Play(Cue.Pickup);
                     if (house) house.TakeTreat();
                     break;
                 case Interaction.ReturnTreat:
+                    SoundManager.Play(Cue.Drop);
                     Treat.gameObject.SetActive(false);
                     holdingTreat = false;
                     break;
@@ -261,6 +263,7 @@ namespace MomsComing.CatAI
             }
 
             caught = true;
+            SoundManager.Play(Cue.CatAnnoyed);
             if (house)
             {
                 collectedFur = 0;
@@ -378,6 +381,7 @@ namespace MomsComing.CatAI
         private void BeginReleaseStrike()
         {
             if (motion) motion.Strike();
+            SoundManager.Play(Cue.CatScream);
             striking = true;
             elapsed = 0f;
             Transform view = playerCamera.transform;
@@ -540,6 +544,8 @@ namespace MomsComing.CatAI
 
         private void OnGUI()
         {
+            // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
+            if (Time.timeScale == 0f) return;
             float hintAge = Time.time - hintStartedAt;
             bool showHint = caught == false && hintAge < TotalHintSeconds;
             bool showResult = !house && Time.time < resultUntil;

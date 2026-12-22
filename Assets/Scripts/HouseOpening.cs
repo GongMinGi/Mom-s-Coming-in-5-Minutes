@@ -1,4 +1,5 @@
 using UnityEngine;
+using MomsComing;
 using UnityEngine.InputSystem;
 
 namespace Home
@@ -37,6 +38,19 @@ namespace Home
 
         public void SetOpen(bool value, bool immediate = false)
         {
+            if (!immediate && open != value && Application.isPlaying && panels.Length > 0)
+            {
+                var group = GetComponentInParent<HouseOpenings>();
+                Cue cue = value ? Cue.DoorOpen : Cue.DoorClose;
+                if (group)
+                {
+                    if (this == group.BalconySlider) cue = Cue.Veranda;
+                    else if (this == group.KidsDoor) cue = value ? Cue.WoodOpen : Cue.WoodClose;
+                    else if (this == group.LivingWindow || this == group.OuterWindow || this == group.KidsWindow)
+                        cue = value ? Cue.WindowOpen : Cue.WindowClose;
+                }
+                SoundManager.PlayAt(cue, panels[0].part.position);
+            }
             open = value;
             if (!immediate) return;
             progress = Target;

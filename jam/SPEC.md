@@ -8,6 +8,17 @@
 - 츄르, 털, 청소 도구, 빨래, 화분, 식물과 파편은 한 번에 한 가지만 든다. 본드는 수리용 소지품으로 보관한다. 로봇청소기는 기존 집의 경로로 주행한다.
 - 통합 씬의 Unity 배치 모드 검사는 `-executeMethod HouseCatValidation.RunHouse`와 `-executeMethod HousePlanterValidation.RunHouse`를 각각 실행한다.
 
+## 메인화면과 메뉴
+
+`Assets/Scenes/MainMenu.unity`에서 실행하면 메인화면 → `House_Polishing` → 메인화면으로 이어진다. 시작 버튼이 여는 씬은 `MainMenu` 오브젝트의 `Game Scene`에서 바꾸고 Build Settings에도 넣는다.
+
+- **타이틀**은 `Title` 오브젝트의 `FloatingTitle`이 혼자 움직인다. 변형 없이 위아래로만 떠다니며, 거리와 주기를 Inspector에서 조절한다.
+- **설정창**은 `Assets/Prefabs/Menu/SettingsPanel.prefab` 하나를 메인화면과 인게임이 함께 쓴다. 음악(전체·음악·효과음)과 조작(1인칭 회전 감도)이 있고 값은 다음 실행에도 유지된다. 감도는 `RotationSpeed`에 곱하고 기본값은 2다.
+- **인게임 메뉴**는 `Assets/Prefabs/Menu/GameMenu.prefab`을 플레이 씬에 놓으면 동작한다. ESC는 확인 팝업 → 설정 → 메뉴 순서로 한 단계씩 닫는다. 화분 수리 중에는 수리를 먼저 끝내고, 그다음 ESC에서 메뉴가 열린다. 메뉴가 열려 있는 동안 게임은 멈춘다.
+- **재시작과 종료**는 확인을 거친다. 인게임 종료는 메인화면으로 돌아가고, 메인화면 종료는 확인 없이 게임을 끈다. 엔딩 뒤에는 `GameMenu.ReturnToMainMenu()`를 호출하면 된다.
+- 음악은 두 컴포넌트의 `Music`에 클립을 넣으면 재생된다.
+- 배치 모드 검사는 `-executeMethod MenuFlowValidation.Run`이다.
+
 ## 카운트다운 실험 씬
 
 화분 조각을 주워 숨기는 플레이에서, 화분이 깨진 순간부터 엄마가 돌아올 때까지의 흐름을 정한다.

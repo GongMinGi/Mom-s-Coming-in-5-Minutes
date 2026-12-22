@@ -352,6 +352,7 @@ namespace Home
                 Carry(view, heldPot.plant != null ? 1.05f : .55f);
             }
             else return false;
+            SoundManager.Play(Held ? Cue.Pickup : Cue.Drop);
             RefreshTargets();
             return true;
         }
