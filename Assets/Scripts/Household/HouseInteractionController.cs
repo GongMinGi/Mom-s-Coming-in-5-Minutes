@@ -41,6 +41,8 @@ namespace Home
         [SerializeField, Min(.05f)] float panSize = .29f;
         [SerializeField, Min(.05f)] float broomSize = .38f;
         public Hanger[] hangers;
+        [SerializeField, Tooltip("아이 독백으로 주는 힌트의 난이도")] ChildMonologue monologue = new();
+        [SerializeField, Tooltip("왼쪽 아래 조작키 목록")] ControlsGuide controls = new();
         public bool HoldingDustpan { get; private set; }
         protected override Transform OtherHand => HoldingDustpan ? broom.transform : null;
         public HouseholdItemId HeldGarment => garment?.id ?? HouseholdItemId.None;
@@ -48,9 +50,24 @@ namespace Home
             garment != null ? garment.source : planters && planters.Held ? planters.Held :
             Repair && Repair.Held ? Repair.Held.transform : catInteraction ? catInteraction.Held : null;
         protected override bool PromptUrgent => action == Action.Cat && catInteraction.Ready;
-        protected override string SecondaryPrompt => HoldingDustpan ? panStatus :
-            garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
-            planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
+        protected override string ShownPrompt => ChildMonologue.Label(FocusPrompt);
+        protected override string SecondaryPrompt => ChildMonologue.Feedback(FocusPrompt) ?? (HoldingDustpan ? panStatus :
+            catInteraction && catInteraction.JustScared ? "[Ctrl] 살금살금 걷기" : Repair ? Repair.Hint : null);
+        protected override void OnFocusUpdated()
+        {
+            monologue.Tick(Noticed, Carried);
+            controls.Tick();
+        }
+        protected override void DrawOverlay(float centerX, float height)
+        {
+            monologue.Draw(centerX, height);
+            controls.Draw(height);
+        }
+
+        Thought? Noticed => action == Action.Planter ? planters.FocusThought :
+            action == Action.Repair ? Repair.FocusThought : null;
+        Thought? Carried => Repair && Repair.Held ? Repair.HeldThought :
+            catInteraction ? catInteraction.HeldThought : null;
 
         enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair, DropShard, ToggleVacuum }
         Action action;
@@ -118,8 +135,7 @@ namespace Home
         {
             if (!HoldingDustpan) return;
             heldShadows.Apply(pan.transform);
-            panStatus = $"쓰레받이  {pan.Count} / {pan.Capacity}   ·   " +
-                (pan.Count == 0 ? "흙이나 쓰레기를 조준해 [E] 담기" : "쓰레기통을 조준해 [E] 비우기");
+            panStatus = $"쓰레받이  {pan.Count} / {pan.Capacity}";
         }
 
         protected override void OnDestroy()
@@ -248,6 +264,7 @@ namespace Home
                 if (HoldingDustpan && dustpan.CanReceive(trash.id))
                     return Select(Action.Sweep, "[E] 쓰레기 담기");
                 if (HeldTransform == null) FocusPrompt = "쓰레받이가 필요합니다";
+                else if (HoldingDustpan && dustpan.Count >= dustpan.Capacity) FocusPrompt = "쓰레받이가 가득 찼습니다";
                 return FocusResult.Blocked;
             }
 

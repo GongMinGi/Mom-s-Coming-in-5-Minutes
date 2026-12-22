@@ -96,6 +96,14 @@ namespace MomsComing.CatAI
         internal bool Gathering => caught && !striking;
         internal bool Ready => readyToCatch;
 
+        /// <summary>
+        /// 하악질하거나 잡기를 놓쳤을 때 House의 아이 독백으로 알리는 메서드
+        /// </summary>
+        internal void NoteScare()
+        {
+            if (house) house.NoteScare();
+        }
+
         internal string FocusCat(bool packet)
         {
             if (!isActiveAndEnabled || caught) return null;
@@ -257,6 +265,7 @@ namespace MomsComing.CatAI
                 readyToCatch = false;
                 // 고양이가 달아나 잡기 안내가 사라져도 아이의 대사는 끝까지 표시함
                 hintStartedAt = Time.time;
+                NoteScare();
                 return;
             }
 
@@ -543,13 +552,11 @@ namespace MomsComing.CatAI
         private void OnGUI()
         {
             // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
-            if (Time.timeScale == 0f) return;
+            // House의 안내와 독백은 HouseInteractionController가 그린다.
+            if (house || Time.timeScale == 0f) return;
             float hintAge = Time.time - hintStartedAt;
             bool showHint = caught == false && hintAge < TotalHintSeconds;
-            // 수리 화면이나 대화 중에는 그쪽 안내를 가리지 않는다.
-            if (house && Cursor.lockState != CursorLockMode.Locked) showHint = false;
-            bool showResult = !house && Time.time < resultUntil;
-            if (house && !showHint) return;
+            bool showResult = Time.time < resultUntil;
             if (striking == true || (interaction == Interaction.None && caught == false && showHint == false && showResult == false))
             {
                 return;
@@ -573,32 +580,26 @@ namespace MomsComing.CatAI
                 }
                 row = GameUI.KeyHint(center, row, notice, 32f).yMax + 12f;
             }
-            if (!house)
+            string action = interaction switch
             {
-                string action = interaction switch
-                {
-                    Interaction.Grab => readyToCatch ? "[E] 지금 잡기!" : "[E] 잡기 시도하기",
-                    Interaction.OfferTreat => "[E] 츄르 주기",
-                    Interaction.PickUpTreat => "[E] 츄르 집기",
-                    _ => null
-                };
-                if (action != null) GameUI.KeyHint(center, row, action, 32f, interaction == Interaction.Grab && readyToCatch);
-            }
+                Interaction.Grab => readyToCatch ? "[E] 지금 잡기!" : "[E] 잡기 시도하기",
+                Interaction.OfferTreat => "[E] 츄르 주기",
+                Interaction.PickUpTreat => "[E] 츄르 집기",
+                _ => null
+            };
+            if (action != null) GameUI.KeyHint(center, row, action, 32f, interaction == Interaction.Grab && readyToCatch);
             if (showHint == true)
             {
                 string line = "앗, 놀랐나 봐. 쉴 때 살금살금 다가가 볼까?";
-                if (house) line = "쉬고 있을 때 Ctrl을 누르고 살금살금 다가가 보자.";
                 if (hintAge >= RestHintSeconds && treatPacket != null && treatPacket.gameObject.activeInHierarchy == true)
                 {
                     line = "츄르라면 좋아할 텐데… 하나 줘 볼까?";
-                    if (house && house.Serving) line = "소파 위 츄르통에서 하나 더 꺼내 볼까?";
                 }
                 else if (hintAge >= RestHintSeconds)
                 {
                     line = "간식은 다 썼네… 다음엔 누워서 쉴 때까지 기다려 보자.";
                 }
-                // House에서는 화면 가운데에 조작 안내가 있으므로 아래쪽에 띄운다.
-                GameUI.Speech(center, house ? height - 70f : height * 0.60f, 1100f, "아이", line, 36f);
+                GameUI.Speech(center, height * 0.60f, 1100f, "아이", line, 36f);
             }
             GUI.matrix = previous;
         }

@@ -20,9 +20,13 @@ namespace Home
         public PlanterShardInteractable Held { get; private set; }
         public PlanterRepairController Controller => surface.repairController;
         public bool CanStart { get; private set; }
-        public string Hint => CanStart ? $"[Enter] 화분 조립  {surface.OccupiedCount} / {surface.Capacity}   ·   {GlueStatus}" :
-            Held ? "탁자·열린 서랍·소파 밑에 놓거나 [E] 바닥에 놓기" : Controller.HasGlue ? GlueStatus : null;
-        string GlueStatus => Controller.HasGlue ? "본드 보유" : "본드 없음";
+        // 탁자 위 조각을 조준하면 E는 줍기이므로 조립 키를 따로 보여 준다.
+        internal string Hint => CanStart && focused ? "[Enter] 맞춰 보기" : null;
+        internal Thought? FocusThought => CanStart && surface.OccupiedCount == surface.Capacity &&
+            !Controller.HasGlue ? Thought.AssembleLoose : null;
+        // 조각을 둘 곳을 이미 찾았으면 같은 고민을 되풀이하지 않는다.
+        internal Thought? HeldThought => surface.OccupiedCount == 0 && (!underSofa || underSofa.OccupiedCount == 0)
+            ? Thought.HoldShard : null;
 
         PlanterShardInteractable focused;
         BreakablePlanter batch;

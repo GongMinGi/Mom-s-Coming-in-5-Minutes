@@ -441,6 +441,7 @@ namespace MomsComing.CatAI
                 angerPending = false;
                 escapeFromPerch = state == State.Perching || (state == State.Watching && watchingOnPerch == true);
                 EnterState(State.Angry);
+                if (capture != null) capture.NoteScare();
             }
             else if (capture != null && capture.IsHoldingTreat == true && IsEatingTreat == false)
             {

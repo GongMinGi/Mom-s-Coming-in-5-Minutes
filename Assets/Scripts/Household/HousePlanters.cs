@@ -66,8 +66,9 @@ namespace Home
         // Repairing the pot does not erase the accident or its floor evidence.
         public bool IncidentOccurred { get; private set; }
         public Transform Held => heldPot != null ? heldPot.root : heldPlant?.body.transform;
-        public string Hint => heldPot != null ? "빈 자리에 놓거나 [E] 바닥에 내려놓기" :
-            heldPlant != null ? "빈 화분에 심거나 [E] 바닥에 내려놓기" : null;
+        internal Thought? FocusThought => !Held && focusedPlant == null && focusedPot != null &&
+            IncidentOccurred && focusedPot.slot != slots[0] && focusedPot.shell != Hero &&
+            focusedPot.kind == PlanterRules.Hero.Pot ? Thought.TwinPot : null;
         internal string FloorPrompt => heldPot != null ? "[E] 화분 바닥에 놓기" : "[E] 식물 바닥에 놓기";
         public bool IsHolding(Foliage kind) => heldPlant?.kind == kind || heldPot?.plant?.kind == kind;
 

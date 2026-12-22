@@ -13,6 +13,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using Object = UnityEngine.Object;
 
 /// <summary>Runs the actual house arrival without a key, network request, or saved scene changes.</summary>
@@ -28,6 +30,11 @@ public static class HouseMomSequenceValidation
     static HouseMomSequenceValidation() => EditorApplication.update += Tick;
 
     public static void Run() => RunScene(false);
+    public static void RunExperience()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Experience", true);
+    }
     public static void RunCatArrival()
     {
         RunScene(false);
@@ -73,6 +80,7 @@ public static class HouseMomSequenceValidation
         CheckClock();
         MomPreparationValidation.Run();
         Debug.Log("HOUSE_MOM_PREPARATION_PASS");
+        SessionState.SetBool(Key + ".Experience", false);
         SessionState.SetBool(Key + ".CatArrival", false);
         SessionState.SetBool(Key + ".Interactions", false);
         SessionState.SetBool(Key + ".Storage", false);
@@ -358,7 +366,40 @@ public static class HouseMomSequenceValidation
             !suspicion.RecordAction("validation-arrival", 37) && suspicion.CurrentSuspicion == 37,
             "one-time actions are deduplicated and seed the final score");
 
-        sequence.FinishCountdownNow();
+        bool experience = SessionState.GetBool(Key + ".Experience", false);
+        if (experience)
+        {
+            // In batch mode there is no focused GameView. Feed a single key-down to the
+            // player's dynamic update, without the editor consuming it in between.
+            var settings = InputSystem.settings;
+            var routing = settings.editorInputBehaviorInPlayMode;
+            var background = settings.backgroundBehavior;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            void PressF9()
+            {
+                if (InputState.currentUpdateType != InputUpdateType.Dynamic) return;
+                InputSystem.onBeforeUpdate -= PressF9;
+                keyboard.MakeCurrent();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(UnityEngine.InputSystem.Key.F9));
+            }
+            try
+            {
+                InputSystem.onBeforeUpdate += PressF9;
+                deadline = Time.realtimeSinceStartup + 3f;
+                while (!clock.IsExpired && Time.realtimeSinceStartup < deadline) yield return null;
+                Require(clock.IsExpired, "F9 via the input system ends the playable countdown");
+            }
+            finally
+            {
+                InputSystem.onBeforeUpdate -= PressF9;
+                InputSystem.RemoveDevice(keyboard);
+                settings.editorInputBehaviorInPlayMode = routing;
+                settings.backgroundBehavior = background;
+            }
+        }
+        else sequence.FinishCountdownNow();
         Require(clock.Remaining == 0 && clock.IsExpired, "the public testing action immediately sets 00:00");
         deadline = Time.realtimeSinceStartup + 3f;
         while (!sequence.ArrivalStarted && Time.realtimeSinceStartup < deadline) yield return null;
@@ -453,6 +494,12 @@ public static class HouseMomSequenceValidation
             yield return null;
         Require(!sequence.dialogue.IsLoading && conversation.Current != null && conversation.Log.Count > 0,
             "Mom speaks first and waits for the player's answer without network access");
+        if (experience)
+        {
+            var transition = CheckReturnToMenu(sequence);
+            while (transition.MoveNext()) yield return null;
+            yield break;
+        }
         if (SessionState.GetBool(Key + ".Meter", false))
         {
             var meter = CheckMeter(sequence.dialogue);
@@ -511,6 +558,40 @@ public static class HouseMomSequenceValidation
         yield return null;
         var preview = CheckCuts();
         while (preview.MoveNext()) yield return null;
+    }
+
+    static IEnumerator CheckReturnToMenu(HouseMomSequence sequence)
+    {
+        var preview = typeof(GameUI).GetMethod("CompositionPreview", BindingFlags.NonPublic | BindingFlags.Static);
+        string Compose(string draft, string preedit, int caret, int anchor) =>
+            (string)preview.Invoke(null, new object[] { draft, preedit, caret, anchor, 0 });
+        Require(Compose("", "ㅇ", 0, 0) == "ㅇ" && Compose("엄", "마", 1, 1) == "엄마" &&
+            Compose("엄야", "마", 1, 1) == "엄마야" && Compose("엄니", "마", 2, 1) == "엄마",
+            "Hangul composition at start, end, middle and over a selection");
+        var dialogue = sequence.dialogue;
+        SetField(dialogue, "composition", "ㅁ");
+        SetField(dialogue, "compositionFrame", Time.frameCount);
+        typeof(MomCinematicDialogueView).GetMethod("OnCommittedCharacter", Private).Invoke(dialogue, new object[] { '엄' });
+        Require(Field<string>(dialogue, "composition") == "ㅁ", "a late commit keeps the next syllable visible");
+
+        var cut = sequence.GetComponent<HouseCutPlayer>();
+        typeof(HouseMomSequence).GetMethod("EndRound", Private).Invoke(sequence, new object[] { Ending.Happy });
+        EndingTransition fade;
+        while (!(fade = Object.FindAnyObjectByType<EndingTransition>())) yield return null;
+        bool darkened = false, black = false, revealed = false;
+        while (fade)
+        {
+            float alpha = Field<float>(fade, "opacity");
+            bool main = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+            if (!main && alpha < 1 && (!cut || !cut.Playing || !cut.ShotCamera.enabled))
+                throw new InvalidOperationException("The gameplay camera flashed before blackout.");
+            if (!main && alpha > 0 && alpha < 1) darkened = true;
+            if (main && alpha == 1) black = true;
+            if (main && alpha > 0 && alpha < 1) revealed = true;
+            yield return null;
+        }
+        Require(darkened && black && revealed && Object.FindAnyObjectByType<MainMenu>(),
+            "last shot fades out, menu loads behind black, fade clears on the main menu");
     }
 
     static IEnumerator CheckMeter(MomCinematicDialogueView view)

@@ -72,10 +72,12 @@ namespace MomsComing.MomAI
 #elif ENABLE_INPUT_SYSTEM
         private bool ownsImeMode;
         private bool previousImeSelected;
+        private bool imeEnabled;
 #endif
 #if ENABLE_INPUT_SYSTEM
         private Keyboard imeKeyboard;
         private string composition = "";
+        private int compositionFrame = -1;
 #endif
 #if UNITY_EDITOR
         private bool previewWithoutNetwork;
@@ -559,15 +561,17 @@ namespace MomsComing.MomAI
 
             var input = new Rect(bar.x + 34, bar.y + 13, bar.width - 144, 58);
             var e = Event.current;
-            bool enter = e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == ChatControl
+            bool editing = CanType && GUI.GetNameOfFocusedControl() == ChatControl;
+            string preedit = editing ? CompositionText : "";
+            bool enter = e.type == EventType.KeyDown && editing
                 && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
-                && !IsComposing;
+                && preedit.Length == 0;
             if (enter) e.Use();
             GUI.enabled = CanType;
             GUI.SetNextControlName(ChatControl);
-            draft = GameUI.TextField(input, draft, MomAIProtocol.MaxInputLength, 32);
+            draft = GameUI.TextField(input, draft, MomAIProtocol.MaxInputLength, 32, preedit: preedit);
             // IME composition (e.g. the first Hangul jamo) is not in draft yet, so hide the hint while composing.
-            if (draft.Length == 0 && !(IsComposing && GUI.GetNameOfFocusedControl() == ChatControl))
+            if (draft.Length == 0 && preedit.Length == 0)
             {
                 string placeholder = conversation.Ending != Ending.None ? "대화가 끝났어요"
                     : "대화를 입력하세요…";
@@ -575,7 +579,7 @@ namespace MomsComing.MomAI
             }
             GUI.enabled = true;
             var send = new Rect(bar.xMax - 74, bar.y + 14, 56, 56);
-            bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft);
+            bool canSend = CanSend && preedit.Length == 0 && !string.IsNullOrWhiteSpace(draft);
             if ((GameUI.Button(send, "", 30, canSend, 28) || enter) && canSend) pendingText = draft.Trim();
             DrawArrow(send.center, canSend ? Paper : GameUI.Faded(Paper));
 
@@ -800,16 +804,18 @@ namespace MomsComing.MomAI
             }
         }
 
-        private bool IsComposing
+        private string CompositionText
         {
             get
             {
 #if ENABLE_LEGACY_INPUT_MANAGER
-                return !string.IsNullOrEmpty(Input.compositionString);
-#elif ENABLE_INPUT_SYSTEM
-                return !string.IsNullOrEmpty(composition);
+                string native = Input.compositionString;
+                if (!string.IsNullOrEmpty(native)) return native;
+#endif
+#if ENABLE_INPUT_SYSTEM
+                return composition;
 #else
-                return false;
+                return "";
 #endif
             }
         }
@@ -842,12 +848,17 @@ namespace MomsComing.MomAI
                 previousImeSelected = imeKeyboard.imeSelected.isPressed;
                 ownsImeMode = true;
             }
+            else if (imeEnabled == chatFocused) return;
+            imeEnabled = chatFocused;
             imeKeyboard.SetIMEEnabled(chatFocused);
 #endif
         }
 
         private void RestoreImeMode()
         {
+#if ENABLE_INPUT_SYSTEM
+            composition = "";
+#endif
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (!ownsImeMode) return;
             Input.imeCompositionMode = previousImeMode;
@@ -865,8 +876,18 @@ namespace MomsComing.MomAI
         }
 
 #if ENABLE_INPUT_SYSTEM
-        private void OnComposition(IMECompositionString value) => composition = value.ToString();
-        private void OnCommittedCharacter(char value) => composition = "";
+        private void OnComposition(IMECompositionString value)
+        {
+            composition = value.ToString();
+            compositionFrame = Time.frameCount;
+        }
+
+        private void OnCommittedCharacter(char value)
+        {
+            // 앞 음절의 확정 이벤트가 다음 음절의 조합 이벤트보다 늦게 오는 경우가 있다.
+            if (compositionFrame != Time.frameCount || (composition.Length == 1 && composition[0] == value))
+                composition = "";
+        }
 
         private void UnbindKeyboard()
         {

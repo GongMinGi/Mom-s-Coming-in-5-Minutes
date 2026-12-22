@@ -24,6 +24,8 @@ namespace MomsComing
 
         public string FocusPrompt { get; protected set; } = string.Empty;
         public bool IntroActive { get; internal set; }
+        /// <summary>화면에 보이는 안내. FocusPrompt는 조준한 상호작용의 이름이다.</summary>
+        protected virtual string ShownPrompt => FocusPrompt;
         protected virtual string SecondaryPrompt => null;
         /// <summary>지금 눌러야 하는 순간을 빨간 안내로 강조한다.</summary>
         protected virtual bool PromptUrgent => false;
@@ -36,6 +38,8 @@ namespace MomsComing
         protected virtual void ClearFocus() => FocusPrompt = string.Empty;
         protected virtual bool HandleExtraInput() => false;
         protected virtual bool FocusFallback(Ray ray) => false;
+        protected virtual void OnFocusUpdated() { }
+        protected virtual void DrawOverlay(float centerX, float height) { }
 
         protected void OnEnable()
         {
@@ -66,6 +70,7 @@ namespace MomsComing
                 return;
             }
             RefreshFocus();
+            OnFocusUpdated();
             if (HandleExtraInput()) return;
 #if ENABLE_INPUT_SYSTEM
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
@@ -174,14 +179,16 @@ namespace MomsComing
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(Vector3.one * GameUI.Scale);
             float x = Screen.width * .5f / GameUI.Scale, y = Screen.height * .5f / GameUI.Scale;
-            bool focused = !string.IsNullOrEmpty(FocusPrompt);
+            string prompt = ShownPrompt;
+            bool focused = !string.IsNullOrEmpty(prompt);
             float dot = focused ? 7f : 5f;
             GameUI.Box(new Rect(x - dot - 2f, y - dot - 2f, dot * 2 + 4f, dot * 2 + 4f), GameUI.Night, dot + 2f);
             GameUI.Box(new Rect(x - dot, y - dot, dot * 2, dot * 2), focused ? GameUI.Gold : GameUI.Cream, dot);
             float row = y + 36f;
-            if (focused) row = GameUI.KeyHint(x, row, FocusPrompt, 32f, PromptUrgent).yMax + 12f;
+            if (focused) row = GameUI.KeyHint(x, row, prompt, 32f, PromptUrgent).yMax + 12f;
             string secondary = SecondaryPrompt;
             if (!string.IsNullOrEmpty(secondary)) GameUI.KeyHint(x, row, secondary, 26f);
+            DrawOverlay(x, y * 2f);
             GUI.matrix = previous;
         }
 

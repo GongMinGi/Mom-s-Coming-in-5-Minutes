@@ -32,6 +32,8 @@ namespace MomsComing
         {
             Styles.Clear();
             theme = null;
+            field = passwordField = null;
+            chatFont = null;
         }
 
         /// <summary>1920 x 1080 기준 좌표를 현재 화면에 맞추는 배율.</summary>
@@ -98,26 +100,78 @@ namespace MomsComing
         }
 
         /// <summary>입력칸의 바탕은 부르는 쪽이 그리고, 여기서는 글자와 커서만 다룬다.</summary>
-        public static string TextField(Rect rect, string text, int maxLength, float size, bool password = false)
+        public static string TextField(Rect rect, string text, int maxLength, float size, bool password = false,
+            string preedit = "")
         {
-            GUIStyle style = FieldStyle(Pixels(size));
+            GUIStyle style = FieldStyle(Pixels(size), password);
             Rect area = ToPixels(rect);
             Matrix4x4 previous = GUI.matrix;
             Color cursor = GUI.skin.settings.cursorColor;
             GUI.skin.settings.cursorColor = Gold;
             GUI.matrix = Matrix4x4.identity;
+            // IMGUI가 조합 중인 한글을 빠뜨리는 프레임에도 확정된 입력과 조합 문자를 함께 그린다.
+            // 입력 처리와 선택 영역은 TextField가 계속 소유한다. 조합 문자는 전송할 문자열에 넣지 않는다.
+            bool preview = !password && preedit.Length != 0 && Event.current.type == EventType.Repaint
+                && GUIUtility.keyboardControl != 0;
+            var color = GUI.color;
+            if (preview) GUI.color = Color.clear;
             text = password ? GUI.PasswordField(area, text, '●', maxLength, style) : GUI.TextField(area, text, maxLength, style);
+            GUI.color = color;
+            if (preview)
+            {
+                var editor = (TextEditor)GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl);
+                DrawComposition(area, style, text, preedit, editor);
+            }
             GUI.matrix = previous;
             GUI.skin.settings.cursorColor = cursor;
             return text;
         }
 
-        private static GUIStyle field;
-        private static GUIStyle FieldStyle(int pixels)
+        private static string CompositionPreview(string text, string preedit, int cursor, int anchor, out int start)
         {
-            if (field == null || field.fontSize != pixels || !field.font)
-                field = new GUIStyle(Style(pixels, Cream, TextAnchor.MiddleLeft, false)) { clipping = TextClipping.Clip };
-            return field;
+            start = Mathf.Clamp(Mathf.Min(cursor, anchor), 0, text.Length);
+            int end = Mathf.Clamp(Mathf.Max(cursor, anchor), start, text.Length);
+            return text.Substring(0, start) + preedit + text.Substring(end);
+        }
+
+        private static void DrawComposition(Rect area, GUIStyle style, string text, string preedit, TextEditor editor)
+        {
+            string visible = CompositionPreview(text, preedit, editor.cursorIndex, editor.selectIndex, out int start);
+            var content = new GUIContent(visible);
+            if (style.font && style.font.dynamic)
+                style.font.RequestCharactersInTexture(visible, style.fontSize, style.fontStyle);
+            float x = style.CalcSize(new GUIContent(visible.Substring(0, start))).x;
+            float caret = style.CalcSize(new GUIContent(visible.Substring(0, start + preedit.Length))).x;
+            float scroll = Mathf.Clamp(editor.scrollOffset.x, Mathf.Max(0, caret + 3 - area.width), x);
+            GUI.BeginClip(area);
+            style.Draw(new Rect(-scroll, 0, Mathf.Max(area.width, style.CalcSize(content).x + 3), area.height),
+                content, false, false, false, false);
+            float top = (area.height - style.fontSize) * .5f;
+            Box(new Rect(x - scroll, top + style.fontSize, caret - x, 2), Gold);
+            Box(new Rect(caret - scroll, top, 2, style.fontSize), Gold);
+            GUI.EndClip();
+        }
+
+        private static GUIStyle field, passwordField;
+        private static Font chatFont;
+        private static GUIStyle FieldStyle(int pixels, bool password)
+        {
+            var cached = password ? passwordField : field;
+            if (cached != null && cached.fontSize == pixels && cached.font) return cached;
+            var style = new GUIStyle(Style(pixels, Cream, TextAnchor.MiddleLeft, false)) { clipping = TextClipping.Clip };
+            if (password) return passwordField = style;
+
+            // 이서윤체는 한글 2,350자만 윤곽이 있고 나머지도 빈 글리프로 등록돼 자동 대체가 안 된다.
+            if (!chatFont)
+                chatFont = Font.CreateDynamicFontFromOSFont(new[] {
+                    "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic"
+                }, 32);
+            if (chatFont)
+            {
+                style.font = chatFont;
+                style.fontStyle = FontStyle.Normal;
+            }
+            return field = style;
         }
 
         public static float Width(string text, float size) =>
@@ -150,10 +204,10 @@ namespace MomsComing
         public static Rect KeyHint(float centerX, float top, string text, float size, bool highlight = false)
         {
             const float gap = 10f;
-            float height = size * 1.9f, padding = size * .8f, cap = size * 1.35f;
+            float height = size * 1.9f, padding = size * .8f;
             float width = padding * 2 - gap;
             foreach (var (part, key, apart) in Parts(text))
-                width += (apart ? size * .6f : 0f) + (key ? Mathf.Max(cap, Width(part, size * .85f) + size * .7f) : Width(part, size)) + gap;
+                width += (apart ? size * .6f : 0f) + (key ? KeyCapWidth(part, size) : Width(part, size)) + gap;
             var area = new Rect(centerX - width * .5f, top, width, height);
             if (Event.current.type != EventType.Repaint) return area;
 
@@ -162,18 +216,24 @@ namespace MomsComing
             foreach (var (part, key, apart) in Parts(text))
             {
                 if (apart) x += size * .6f;
-                float w = key ? Mathf.Max(cap, Width(part, size * .85f) + size * .7f) : Width(part, size);
-                if (key)
-                {
-                    var face = new Rect(x, area.center.y - cap * .5f - 1f, w, cap);
-                    Box(new Rect(face.x, face.y + 3f, face.width, face.height), highlight ? DeepRed : new Color32(190, 120, 14, 255), 8f);
-                    Box(face, highlight ? Cream : Gold, 8f);
-                    Label(face, part, size * .85f, Night);
-                }
+                float w = key ? KeyCapWidth(part, size) : Width(part, size);
+                if (key) KeyCap(x, area.center.y, part, size, highlight);
                 else Label(new Rect(x, area.y, w, height), part, size, Cream, TextAnchor.MiddleLeft);
                 x += w + gap;
             }
             return area;
+        }
+
+        public static float KeyCapWidth(string key, float size) => Mathf.Max(size * 1.35f, Width(key, size * .85f) + size * .7f);
+
+        /// <summary>노란 키캡 하나를 왼쪽 끝과 세로 가운데를 맞춰 그린다.</summary>
+        public static void KeyCap(float left, float centerY, string key, float size, bool highlight = false)
+        {
+            float cap = size * 1.35f;
+            var face = new Rect(left, centerY - cap * .5f - 1f, KeyCapWidth(key, size), cap);
+            Box(new Rect(face.x, face.y + 3f, face.width, face.height), highlight ? DeepRed : new Color32(190, 120, 14, 255), 8f);
+            Box(face, highlight ? Cream : Gold, 8f);
+            Label(face, key, size * .85f, Night);
         }
 
         private static readonly Dictionary<string, (string text, bool key, bool apart)[]> PartCache = new();

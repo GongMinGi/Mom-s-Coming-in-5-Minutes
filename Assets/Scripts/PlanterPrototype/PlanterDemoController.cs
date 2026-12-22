@@ -257,9 +257,11 @@ namespace MomsComing.PlanterPrototype
         private void OnGUI()
         {
             countdownView?.Draw(countdown);
+#if UNITY_EDITOR || DEBUG
             float debugY = countdown.InIntro ? 60f * Mathf.Min(Screen.width / 900f, Screen.height / 720f) : 18f;
             if (enableCountdown && !countdown.IsExpired && GUI.Button(new Rect(Screen.width - 198, debugY, 180, 32), "DEV  F9  →  00:00"))
                 FinishCountdownNow();
+#endif
             if (IsRepairMode || countdown.InIntro) return;
             InitializeStyles();
             float scale = Mathf.Clamp(Screen.width / 1280f, 0.6f, 1.5f);

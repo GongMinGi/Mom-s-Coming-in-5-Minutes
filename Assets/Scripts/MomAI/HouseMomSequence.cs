@@ -326,10 +326,11 @@ namespace MomsComing.MomAI
             {
                 dialogue.enabled = false;
                 if (ending == Ending.Caught) SoundManager.Play(Cue.FinalScolding);
-                yield return cuts.Play(ending == Ending.Happy ? cuts.happy : cuts.failure, repair.house.viewCamera);
+                yield return cuts.Play(ending == Ending.Happy ? cuts.happy : cuts.failure, repair.house.viewCamera,
+                    holdLastFrame: menu != null);
             }
             else yield return new WaitForSeconds(2.5f);
-            if (menu) menu.ReturnToMainMenu();
+            if (menu) menu.ReturnAfterEnding();
         }
 
         void PauseForKey(bool value)
@@ -373,12 +374,14 @@ namespace MomsComing.MomAI
         {
             if (menu && menu.IsOpen) return;
             if (!ArrivalStarted) clockView?.Draw(countdown);
+#if UNITY_EDITOR || DEBUG
             if (!showTestingControls || ArrivalStarted) return;
             var oldColor = GUI.backgroundColor;
             GUI.backgroundColor = new Color(.60f, .91f, .76f);
             float debugY = countdown.InIntro ? 60f * Mathf.Min(Screen.width / 900f, Screen.height / 720f) : 18f;
             if (GUI.Button(new Rect(Screen.width - 210, debugY, 192, 34), "DEV   F9   →   00:00")) FinishCountdownNow();
             GUI.backgroundColor = oldColor;
+#endif
         }
 
         void OnDisable()

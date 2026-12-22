@@ -126,8 +126,15 @@ namespace MomsComing
         /// <summary>현재 씬을 처음부터 다시 연다.</summary>
         public void Restart() => Leave(SceneManager.GetActiveScene().name);
 
-        /// <summary>메인화면으로 돌아간다. 엔딩이 끝난 뒤에도 호출할 수 있다.</summary>
+        /// <summary>일시정지 메뉴에서 메인화면으로 돌아간다.</summary>
         public void ReturnToMainMenu() => Leave(mainMenuScene);
+
+        public void ReturnAfterEnding()
+        {
+            if (leaving) return;
+            leaving = true;
+            EndingTransition.Begin(mainMenuScene);
+        }
 
         private void Leave(string scene)
         {

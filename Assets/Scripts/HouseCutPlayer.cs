@@ -77,7 +77,7 @@ namespace MomsComing
             return light;
         }
 
-        public IEnumerator Play(Cut cut, Camera view)
+        public IEnumerator Play(Cut cut, Camera view, bool holdLastFrame = false)
         {
             properties ??= new MaterialPropertyBlock();
             current = cut;
@@ -157,7 +157,9 @@ namespace MomsComing
                 }
                 yield return null;
             }
-            Stop();
+            // Keep the shot camera alive during the fade. Scene teardown calls Stop.
+            if (holdLastFrame) Sample(timeline.camera.Length - 1);
+            else Stop();
         }
 
         public void Sample(float frame)
