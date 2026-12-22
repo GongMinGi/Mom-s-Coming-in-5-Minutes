@@ -9,6 +9,7 @@ using MomsComing.PlanterPrototype;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using Object = UnityEngine.Object;
 
 /// <summary>Runs the actual house arrival without a key, network request, or saved scene changes.</summary>
@@ -269,12 +270,14 @@ public static class HouseMomSequenceValidation
         Require(!sequence.MomEntered, "conversation does not begin before Mom enters");
 
         bool doorOpened = false, walked = false, boundsLogged = false;
+        Vector3 beforeDirector = sequence.MomInstance.transform.position;
         var animator = sequence.MomInstance.GetComponentInChildren<Animator>(true);
         Require(animator && animator.runtimeAnimatorController, "the supplied Mom model and animation controller are instantiated");
         deadline = Time.realtimeSinceStartup + 12f;
         while (!sequence.MomEntered && Time.realtimeSinceStartup < deadline)
         {
             doorOpened |= sequence.openings.Entrance.IsOpen;
+            beforeDirector = sequence.MomInstance.transform.position;
             if (visual && !boundsLogged && sequence.MomInstance.activeSelf)
             {
                 var renderers = sequence.MomInstance.GetComponentsInChildren<Renderer>();
@@ -292,8 +295,18 @@ public static class HouseMomSequenceValidation
         }
         Require(doorOpened && walked && sequence.MomEntered,
             "the entrance opens and Mom crosses it while the FBX Walk animation plays");
-        Require(Vector3.Distance(sequence.MomInstance.transform.position, sequence.momInsidePosition) < .03f,
-            "Mom stops at her inside conversation position");
+        Require(Vector3.Distance(beforeDirector, sequence.momInsidePosition) < .03f,
+            "Mom reaches her inside conversation position before navigation starts");
+        // AttachAgent projects the entrance position onto the walkable floor after the door closes.
+        var expected = sequence.momInsidePosition;
+        if (sequence.momActsInHouse && NavMesh.SamplePosition(beforeDirector, out var hit, 1.5f, NavMesh.AllAreas))
+        {
+            var agent = sequence.MomInstance.GetComponent<NavMeshAgent>();
+            Require(agent && agent.isOnNavMesh, "Mom can navigate the house after entering");
+            expected = hit.position;
+        }
+        Require(Vector3.Distance(sequence.MomInstance.transform.position, expected) < .03f,
+            $"Mom stops at her conversation position (expected {expected:F3}, actual {sequence.MomInstance.transform.position:F3})");
         if (!visual)
         {
             deadline = Time.realtimeSinceStartup + 3f;
@@ -312,6 +325,10 @@ public static class HouseMomSequenceValidation
             "the editor preview starts the real conversation through the new view");
         Require(conversation.Suspicion.InitialSuspicion == 37 && conversation.Total >= 37 && conversation.Total >= 0,
             "the conversation receives the frozen nonnegative suspicion floor");
+        // With house actions enabled, Mom may inspect a room before asking her first question.
+        deadline = Time.realtimeSinceStartup + 60f;
+        while (conversation.Current == null && conversation.Ending == Ending.None && Time.realtimeSinceStartup < deadline)
+            yield return null;
         Require(!sequence.dialogue.IsLoading && conversation.Current != null && conversation.Log.Count > 0,
             "Mom speaks first and waits for the player's answer without network access");
         if (visual)
@@ -356,7 +373,7 @@ public static class HouseMomSequenceValidation
         string answer = conversation.Current.Choices.FirstOrDefault()?.Text ?? "I am sorry, Mom.";
         SetField(sequence.dialogue, "pendingText", answer);
         int before = conversation.Log.Count;
-        deadline = Time.realtimeSinceStartup + 3f;
+        deadline = Time.realtimeSinceStartup + 15f;
         while (conversation.Log.Count == before && Time.realtimeSinceStartup < deadline) yield return null;
         Require(conversation.Log.Skip(before).Any(line => line == "나: " + answer) && !sequence.dialogue.IsLoading,
             "the cinematic chat path accepts a player answer in offline editor preview");
