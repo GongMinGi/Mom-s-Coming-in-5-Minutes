@@ -25,6 +25,8 @@ namespace MomsComing.PlanterPrototype
         private RigidbodyInterpolation originalInterpolation;
         private CollisionDetectionMode originalCollisionDetection;
         private bool initialized;
+        private Bounds floorBounds;
+        private Quaternion floorRotation;
         private readonly HeldItemShadows heldShadows = new();
 
         private void Awake() => Initialize();
@@ -75,6 +77,7 @@ namespace MomsComing.PlanterPrototype
             body.detectCollisions = false;
             IsHeld = true;
             SetWorldScale(originalWorldScale);
+            PrepareFloorPlacement(filter);
             FirstPersonInteraction.AttachToHand(transform, cameraTransform, position,
                 Quaternion.Euler(eulerAngles), displaySize, largestDimension);
             heldShadows.Apply(transform);
@@ -83,14 +86,55 @@ namespace MomsComing.PlanterPrototype
 
         internal void Place(PlanterPlacementSurface surface, Transform slot)
         {
+            PlaceAt(surface, slot, new Pose(slot.position, slot.rotation));
+        }
+
+        internal bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask, out Vector3 position)
+        {
+            position = default;
+            return IsHeld && FirstPersonInteraction.TryGetFloorPosition(ray, playerRoot, mask,
+                transform, floorBounds, out position);
+        }
+
+        internal bool PlaceOnFloor(Vector3 position)
+        {
+            if (!IsHeld) return false;
+            ReleaseSlot();
+            PlaceAt(null, planter ? planter.debrisRoot : null, new Pose(position, floorRotation));
+            return true;
+        }
+
+        private void PrepareFloorPlacement(MeshFilter filter)
+        {
+            if (!filter || !filter.sharedMesh)
+            {
+                floorRotation = transform.rotation;
+                floorBounds = WorldBounds;
+                floorBounds.center -= transform.position;
+                return;
+            }
+            var pose = planter.GetOriginalShardPose(shardIndex);
+            var outward = Vector3.ProjectOnPlane(pose.position, Vector3.up);
+            floorRotation = shardIndex == planter.ShardCount - 1 || outward.sqrMagnitude < .001f
+                ? Quaternion.identity
+                : Quaternion.Euler(90, 90, 0) * Quaternion.Inverse(Quaternion.LookRotation(outward)) * pose.rotation;
+            // Calculate the real resting bounds before the hand scales the piece down.
+            var vertices = filter.sharedMesh.vertices;
+            floorBounds = new Bounds(floorRotation * Vector3.Scale(vertices[0], originalWorldScale), Vector3.zero);
+            foreach (var vertex in vertices)
+                floorBounds.Encapsulate(floorRotation * Vector3.Scale(vertex, originalWorldScale));
+        }
+
+        private void PlaceAt(PlanterPlacementSurface surface, Transform parent, Pose pose)
+        {
             if (IsHeld) SoundManager.Play(Cue.Drop);
             Initialize();
             heldShadows.Release();
             RestoreRepairPhysics();
             Freeze();
             SetColliders(false);
-            transform.SetParent(slot, true);
-            transform.SetPositionAndRotation(slot.position, slot.rotation);
+            transform.SetParent(parent, true);
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
             SetWorldScale(originalWorldScale);
             IsHeld = false;
             IsInRepair = false;

@@ -311,7 +311,7 @@ namespace MomsComing.PlanterPrototype.Editor
                 Physics.SyncTransforms();
                 Pick(interaction, shard);
                 Require(!interaction.TryInteract(new Ray(new Vector3(20f, 4f, 0f), Vector3.up)) && interaction.HeldShard == shard,
-                    "Aiming at empty space keeps the piece held rather than dropping it.");
+                    "Aiming where no floor is reachable keeps the piece held.");
                 Place(interaction, table);
                 Require(table.GetOccupant(shard.shardIndex) == shard, "Table records each shard in its prepared pose.");
             }

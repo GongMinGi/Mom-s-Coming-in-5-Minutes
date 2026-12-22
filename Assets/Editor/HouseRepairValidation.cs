@@ -14,8 +14,155 @@ internal static class HouseRepairValidation
         if(!ok) throw new InvalidOperationException("STORAGE FAIL "+what);
     }
 
+    // Runs independently of the storage/glue scenario so floor interaction can be checked in any house scene.
+    public static void CheckFloorPlacement(HouseInteractionController house)
+    {
+        Require(house && !house.IntroActive, "floor validation requires active first-person controls");
+        var pots = house.planters;
+        var repair = pots.repair;
+        var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.name = "Shard floor validation";
+        floor.transform.position = new Vector3(40, -.1f, 40);
+        floor.transform.localScale = new Vector3(20, .2f, 20);
+        GameObject obstacle = null;
+        int checkedPieces = 0;
+        var directions = new[] { Vector3.up, Vector3.right, Vector3.left, Vector3.forward, Vector3.back,
+            new Vector3(1, 1, 0).normalized, new Vector3(-1, 1, 0).normalized,
+            new Vector3(0, 1, 1).normalized, new Vector3(0, 1, -1).normalized };
+
+        void Use(Ray ray, string prompt)
+        {
+            Require(house.ResolveFocus(ray) && house.FocusPrompt == prompt && house.TryInteract(ray),
+                "floor action " + prompt + " got " + house.FocusPrompt);
+        }
+        Ray FindActionRay(Collider target, string prompt)
+        {
+            var bounds = target.bounds;
+            foreach (float x in new[] { 0f, -.7f, .7f })
+            foreach (float z in new[] { 0f, -.7f, .7f })
+            foreach (float distance in new[] { .7f, 1.1f })
+            foreach (var direction in directions)
+            {
+                var point = bounds.center + new Vector3(bounds.extents.x * x, 0, bounds.extents.z * z);
+                var ray = new Ray(point + direction * distance, -direction);
+                if (house.ResolveFocus(ray) && house.FocusPrompt == prompt) return ray;
+            }
+            throw new InvalidOperationException("No floor validation ray for " + prompt + " at " + target.name);
+        }
+        void Pick(PlanterShardInteractable shard)
+        {
+            Use(FindActionRay(shard.GetComponent<Collider>(), "[E] 화분 조각 줍기"), "[E] 화분 조각 줍기");
+            Require(repair.Held == shard && shard.IsHeld && !shard.Body.detectCollisions &&
+                shard.GetComponentsInChildren<Collider>(true).All(c => !c.enabled), "floor pickup same piece");
+        }
+        void DropAndPick(PlanterShardInteractable shard, Ray ray)
+        {
+            Use(ray, "[E] 화분 조각 바닥에 놓기");
+            Require(!repair.Held && !shard.IsHeld && !shard.IsInRepair && shard.PlacedSurface == null &&
+                shard.CanPickUp && shard.transform.parent == shard.planter.debrisRoot,
+                "floor piece ownership " + shard.name);
+            Require(shard.Body.isKinematic && !shard.Body.useGravity && shard.Body.detectCollisions &&
+                shard.GetComponentsInChildren<Collider>(true).All(c => c.enabled), "floor piece physics " + shard.name);
+            Require(Vector3.Distance(shard.transform.lossyScale, shard.OriginalWorldScale) < .001f,
+                "floor original scale " + shard.name);
+            foreach (var renderer in shard.GetComponentsInChildren<MeshRenderer>(true))
+                Require(renderer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off && renderer.receiveShadows,
+                    "floor world shadows " + shard.name);
+            float bottom = shard.GetComponent<MeshFilter>().sharedMesh.vertices.Min(v => shard.transform.TransformPoint(v).y);
+            Require(bottom >= -.001f && bottom < .04f, "floor mesh rests on support " + shard.name);
+            Pick(shard);
+        }
+
+        try
+        {
+            foreach (var ceramic in new[] { Ceramic.Clay, Ceramic.Fluted, Ceramic.Porcelain })
+            {
+                pots.RestartRound();
+                var shell = ceramic == Ceramic.Clay ? pots.Hero :
+                    pots.At(Enumerable.Range(1, 6).First(i => pots.CeramicAt(i) == ceramic));
+                shell.Fracture(shell.transform.position, Vector3.zero);
+                var pieces = shell.ceramicShards.Select(body => body.GetComponent<PlanterShardInteractable>()).ToArray();
+                Require(pieces.Length == 9, "floor nine pieces " + ceramic);
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    var body = pieces[i].Body;
+                    body.linearVelocity = body.angularVelocity = Vector3.zero;
+                    body.isKinematic = true;
+                    body.useGravity = false;
+                    body.position = new Vector3(35, .4f, 42 + i * .6f);
+                    body.rotation = Quaternion.identity;
+                }
+                Physics.SyncTransforms();
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    var shard = pieces[i];
+                    var ray = new Ray(new Vector3(37 + i * .8f, 1.6f, 40), Vector3.forward);
+                    Pick(shard);
+                    if (i == 0)
+                    {
+                        obstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        obstacle.transform.position = new Vector3(ray.origin.x, .6f, 40.9f);
+                        obstacle.transform.localScale = new Vector3(2, 1.2f, 2);
+                        Physics.SyncTransforms();
+                        Require(!house.TryInteract(ray) && repair.Held == shard && shard.IsHeld,
+                            "blocked floor keeps held piece " + ceramic);
+                        obstacle.SetActive(false);
+                        UnityEngine.Object.Destroy(obstacle);
+                        obstacle = null;
+                        Physics.SyncTransforms();
+                    }
+                    DropAndPick(shard, ray);
+                    Use(ray, "[E] 화분 조각 바닥에 놓기");
+                    checkedPieces++;
+                }
+                if (ceramic == Ceramic.Clay)
+                {
+                    var shard = pieces[0];
+                    Pick(shard);
+                    Use(FindActionRay(repair.tabletop, "[E] 화분 조각 놓기"), "[E] 화분 조각 놓기");
+                    Require(shard.PlacedSurface == repair.surface && repair.surface.OccupiedCount == 1,
+                        "floor piece can enter table slot");
+                    Pick(shard);
+                    Require(repair.surface.OccupiedCount == 0, "table pickup frees slot before floor placement");
+                    DropAndPick(shard, new Ray(new Vector3(40, 1.6f, 37), Vector3.forward));
+                    Use(FindActionRay(repair.tabletop, "[E] 화분 조각 놓기"), "[E] 화분 조각 놓기");
+                    Require(repair.surface.OccupiedCount == 1 && repair.surface.GetOccupant(shard.shardIndex) == shard,
+                        "table slot reusable after floor placement");
+                    if (repair.underSofa && repair.sofaAccess)
+                    {
+                        Pick(shard);
+                        Use(FindActionRay(repair.sofa, "[E] 소파 밑에 화분 조각 숨기기"), "[E] 소파 밑에 화분 조각 숨기기");
+                        Require(shard.PlacedSurface == repair.underSofa && repair.underSofa.OccupiedCount == 1,
+                            "floor piece can enter sofa slot");
+                        Use(FindActionRay(repair.sofaAccess, "[E] 소파 밑 화분 조각 꺼내기"), "[E] 소파 밑 화분 조각 꺼내기");
+                        Require(repair.Held == shard && repair.underSofa.OccupiedCount == 0,
+                            "sofa retrieval frees slot before floor placement");
+                        DropAndPick(shard, new Ray(new Vector3(40, 1.6f, 37), Vector3.forward));
+                        Use(FindActionRay(repair.tabletop, "[E] 화분 조각 놓기"), "[E] 화분 조각 놓기");
+                    }
+                }
+                Pick(pieces[pieces.Length - 1]);
+                pots.RestartRound();
+                Require(!repair.Held && !pots.Held && repair.surface.OccupiedCount == 0 &&
+                    (!repair.underSofa || repair.underSofa.OccupiedCount == 0) &&
+                    pieces.All(piece => !piece.gameObject.activeInHierarchy && !piece.transform.IsChildOf(house.viewCamera.transform)),
+                    "restart removes held and floor pieces " + ceramic);
+            }
+            Debug.Log("SHARD_FLOOR_PASS " + checkedPieces + " pieces; floor pickup, table/sofa transfer and reset");
+        }
+        finally
+        {
+            if (obstacle) { obstacle.SetActive(false); UnityEngine.Object.Destroy(obstacle); }
+            floor.SetActive(false);
+            UnityEngine.Object.Destroy(floor);
+            pots.RestartRound();
+            Physics.SyncTransforms();
+        }
+    }
+
     public static IEnumerable Play(HouseInteractionController house)
     {
+        CheckFloorPlacement(house);
         bool integrated=house.gameObject.scene.name=="House";
         var p=house.planters;
         var r=p.repair;

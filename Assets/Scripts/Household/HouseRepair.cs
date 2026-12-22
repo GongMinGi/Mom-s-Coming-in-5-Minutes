@@ -21,7 +21,7 @@ namespace Home
         public PlanterRepairController Controller => surface.repairController;
         public bool CanStart { get; private set; }
         public string Hint => CanStart ? $"[Enter] 화분 조립  {surface.OccupiedCount} / {surface.Capacity}   ·   {GlueStatus}" :
-            Held ? (underSofa ? "원형 탁자에 놓거나 소파 밑에 숨기기" : "거실 원형 탁자에 조각 놓기") : Controller.HasGlue ? GlueStatus : null;
+            Held ? (underSofa ? "탁자·소파 밑에 놓거나 [E] 바닥에 놓기" : "탁자에 놓거나 [E] 바닥에 놓기") : Controller.HasGlue ? GlueStatus : null;
         string GlueStatus => Controller.HasGlue ? "본드 보유" : "본드 없음";
 
         PlanterShardInteractable focused;
@@ -134,6 +134,14 @@ namespace Home
                 return true;
             }
             return TryStart();
+        }
+
+        internal bool DropAt(Vector3 position)
+        {
+            if (Controller.IsActive || !Held || !Held.PlaceOnFloor(position)) return false;
+            Held = null;
+            ClearFocus();
+            return true;
         }
 
         float RestShard(PlanterShardInteractable shard, PlanterPlacementSurface target)

@@ -433,39 +433,7 @@ namespace Home
 
         internal bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask, out Vector3 position)
         {
-            position = default;
-            if (!Held) return false;
-            var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
-            if (forward.sqrMagnitude < .001f)
-                forward = Vector3.ProjectOnPlane(playerRoot ? playerRoot.forward : Vector3.forward, Vector3.up).normalized;
-            float floorLimit = playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
-            foreach (float distance in new[] { .9f, .65f, 1.15f })
-            {
-                var origin = ray.origin + forward * distance;
-                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, mask, QueryTriggerInteraction.Ignore);
-                Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-                foreach (var hit in hits)
-                {
-                    if (hit.transform.IsChildOf(Held) || (playerRoot && hit.transform.IsChildOf(playerRoot))) continue;
-                    // Furniture tops and steep surfaces do not count as the floor.
-                    if (hit.normal.y < .95f || hit.point.y > floorLimit) break;
-                    var candidate = hit.point - new Vector3(heldBounds.center.x, heldBounds.min.y, heldBounds.center.z)
-                        + Vector3.up * .015f;
-                    var center = candidate + heldBounds.center;
-                    bool blocked = false;
-                    foreach (var obstacle in Physics.OverlapBox(center, heldBounds.extents + Vector3.one * .005f,
-                        Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore))
-                        if (!obstacle.transform.IsChildOf(Held)) { blocked = true; break; }
-                    if (!blocked)
-                        foreach (var obstacle in Physics.RaycastAll(ray.origin, center - ray.origin,
-                            Vector3.Distance(ray.origin, center), mask, QueryTriggerInteraction.Ignore))
-                            if (!obstacle.transform.IsChildOf(Held) &&
-                                !(playerRoot && obstacle.transform.IsChildOf(playerRoot))) { blocked = true; break; }
-                    if (!blocked) { position = candidate; return true; }
-                    break;
-                }
-            }
-            return false;
+            return FirstPersonInteraction.TryGetFloorPosition(ray, playerRoot, mask, Held, heldBounds, out position);
         }
 
         internal bool DropAt(Vector3 position)

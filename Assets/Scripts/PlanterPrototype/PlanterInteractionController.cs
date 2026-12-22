@@ -19,6 +19,8 @@ namespace MomsComing.PlanterPrototype
         public PlanterPlacementSurface FocusedSurface { get; private set; }
         public PlanterPlacementSurface FocusedRepairSurface { get; private set; }
         public PlanterGluePickup FocusedGlue { get; private set; }
+        bool floorFocused;
+        Vector3 floorPosition;
         protected override Transform HeldTransform => HeldShard != null ? HeldShard.transform : null;
         protected override string SecondaryPrompt => FocusedRepairSurface != null ? "[Enter] 수리할까?" : null;
 
@@ -77,6 +79,14 @@ namespace MomsComing.PlanterPrototype
             return FocusedRepairSurface != null ? FocusResult.Blocked : FocusResult.Ignore;
         }
 
+        protected override bool FocusFallback(Ray ray)
+        {
+            if (!HeldShard) return false;
+            floorFocused = HeldShard.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition);
+            FocusPrompt = floorFocused ? "[E] 화분 조각 바닥에 놓기" : "바닥에 내려놓을 공간이 필요합니다";
+            return floorFocused;
+        }
+
         /// <summary>수리 가능한 표면을 별도로 기록한다.</summary>
         private void SetRepairFocus(PlanterPlacementSurface surface)
         {
@@ -133,8 +143,15 @@ namespace MomsComing.PlanterPrototype
                 ClearFocus();
                 return true;
             }
-            if (FocusedSurface == null || !IsDesignated(FocusedSurface)) return false;
-            if (!FocusedSurface.Store(HeldShard)) return false;
+            if (floorFocused)
+            {
+                if (!HeldShard.PlaceOnFloor(floorPosition)) return false;
+            }
+            else
+            {
+                if (FocusedSurface == null || !IsDesignated(FocusedSurface)) return false;
+                if (!FocusedSurface.Store(HeldShard)) return false;
+            }
             HeldShard = null;
             ClearFocus();
             return true;
@@ -158,6 +175,7 @@ namespace MomsComing.PlanterPrototype
 
         protected override void ClearFocus()
         {
+            floorFocused = false;
             FocusedGlue = null;
             FocusedRepairSurface = null;
             FocusedShard = null;

@@ -53,9 +53,9 @@ namespace Home
             garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
             planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
 
-        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair }
+        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair, DropShard }
         Action action;
-        Vector3 planterFloorPosition;
+        Vector3 floorPosition;
         HouseOpening opening;
         ItemReceiver receiver;
         Entry trash, garment;
@@ -188,8 +188,18 @@ namespace Home
 
         protected override bool FocusFallback(Ray ray)
         {
+            if (Repair && Repair.Held && !Repair.Controller.IsActive)
+            {
+                if (!Repair.Held.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition))
+                {
+                    FocusPrompt = "바닥에 내려놓을 공간이 필요합니다";
+                    return false;
+                }
+                Select(Action.DropShard, "[E] 화분 조각 바닥에 놓기");
+                return true;
+            }
             if (!planters || !planters.Held) return false;
-            if (!planters.TryGetFloorPosition(ray, playerRoot, interactionMask, out planterFloorPosition))
+            if (!planters.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition))
             {
                 FocusPrompt = "바닥에 내려놓을 공간이 필요합니다";
                 return false;
@@ -275,7 +285,10 @@ namespace Home
                     if (!planters.Use(viewCamera)) return false;
                     break;
                 case Action.DropPlanter:
-                    if (!planters.DropAt(planterFloorPosition)) return false;
+                    if (!planters.DropAt(floorPosition)) return false;
+                    break;
+                case Action.DropShard:
+                    if (!Repair.DropAt(floorPosition)) return false;
                     break;
                 case Action.Cat:
                     if (!catInteraction.Use()) return false;
