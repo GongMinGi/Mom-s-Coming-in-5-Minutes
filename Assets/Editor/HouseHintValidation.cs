@@ -32,9 +32,11 @@ public static class HouseHintValidation
             Require(!Spoilers.Any(shown.Contains), prompt + " still reveals its use as " + shown);
         }
         var lines = (IDictionary)typeof(ChildMonologue).GetField("Lines", Hidden).GetValue(null);
-        foreach (var thought in Enum.GetValues(typeof(ChildMonologue).Assembly.GetType("Home.Thought")))
-            Require(lines.Contains(thought) && !string.IsNullOrEmpty((string)lines[thought]), "no line for " + thought);
-        Require(lines.Count <= 4, "only essential hints");
+        var thoughts = Enum.GetValues(typeof(ChildMonologue).Assembly.GetType("Home.Thought"));
+        foreach (var thought in thoughts)
+            Require(lines.Contains(thought) && !string.IsNullOrWhiteSpace((string)lines[thought]), "no line for " + thought);
+        Require(lines.Values.Cast<string>().Distinct().Count() == thoughts.Length, "unique line for each thought");
+        Require(new ChildMonologue().lineSeconds == 5f, "five-second hint duration");
         var guide = (Array)typeof(ControlsGuide).GetField("Rows", Hidden).GetValue(null);
         Require(guide.Cast<(string, string)>().Count(r => r == ("F9", "엄마 긴급 호출")) == 1, "F9 guide");
         Debug.Log($"HOUSE_HINT_PASS {prompts.Length} prompts, {lines.Count} thoughts");

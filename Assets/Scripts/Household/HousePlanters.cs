@@ -66,6 +66,7 @@ namespace Home
         // Repairing the pot does not erase the accident or its floor evidence.
         public bool IncidentOccurred { get; private set; }
         public Transform Held => heldPot != null ? heldPot.root : heldPlant?.body.transform;
+        internal Thought? HeldThought => heldPlant != null ? Thought.HoldPlant : null;
         internal Thought? FocusThought => !Held && focusedPlant == null && focusedPot != null &&
             IncidentOccurred && focusedPot.slot != slots[0] && focusedPot.shell != Hero &&
             focusedPot.kind == PlanterRules.Hero.Pot ? Thought.TwinPot : null;

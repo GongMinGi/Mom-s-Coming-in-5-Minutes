@@ -28,7 +28,8 @@ namespace MomsComing.CatAI
         public Transform Held => fur == Fur.Hand ? bundle.transform :
             capture.IsHoldingTreat ? capture.Treat : null;
         internal bool Ready => action == Action.Cat && capture.Ready;
-        internal Thought? HeldThought => fur == Fur.Hand ? Thought.HoldFur : null;
+        internal Thought? HeldThought => fur == Fur.Hand ? Thought.HoldFur :
+            capture.IsHoldingTreat && CanGather ? Thought.HoldTreat : null;
         const float QuietWalkSeconds = 6f;
         float scaredAt = float.NegativeInfinity;
         internal bool JustScared => Time.time - scaredAt < QuietWalkSeconds;

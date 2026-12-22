@@ -66,8 +66,17 @@ namespace Home
 
         Thought? Noticed => action == Action.Planter ? planters.FocusThought :
             action == Action.Repair ? Repair.FocusThought : null;
-        Thought? Carried => Repair && Repair.Held ? Repair.HeldThought :
-            catInteraction ? catInteraction.HeldThought : null;
+        Thought? Carried
+        {
+            get
+            {
+                if (HoldingDustpan) return dustpan.Count > 0 ? Thought.EmptyDustpan : null;
+                if (garment != null) return Thought.HoldLaundry;
+                if (planters && planters.Held) return planters.HeldThought;
+                if (Repair && Repair.Held) return Repair.HeldThought;
+                return catInteraction ? catInteraction.HeldThought : null;
+            }
+        }
 
         enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair, DropShard, ToggleVacuum }
         Action action;
