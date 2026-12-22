@@ -47,8 +47,7 @@ namespace Home
         protected override Transform HeldTransform => HoldingDustpan ? dustpan.transform :
             garment != null ? garment.source : planters && planters.Held ? planters.Held :
             Repair && Repair.Held ? Repair.Held.transform : catInteraction ? catInteraction.Held : null;
-        protected override Color PromptColor => action == Action.Cat && catInteraction.Ready
-            ? new Color(1f, .86f, .42f) : base.PromptColor;
+        protected override bool PromptUrgent => action == Action.Cat && catInteraction.Ready;
         protected override string SecondaryPrompt => HoldingDustpan ? panStatus :
             garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
             planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
@@ -115,7 +114,8 @@ namespace Home
         {
             if (!HoldingDustpan) return;
             heldShadows.Apply(pan.transform);
-            panStatus = $"쓰레받이  {pan.Count} / {pan.Capacity}";
+            panStatus = $"쓰레받이  {pan.Count} / {pan.Capacity}   ·   " +
+                (pan.Count == 0 ? "흙이나 쓰레기를 조준해 [E] 담기" : "쓰레기통을 조준해 [E] 비우기");
         }
 
         protected override void OnDestroy()
@@ -188,23 +188,16 @@ namespace Home
 
         protected override bool FocusFallback(Ray ray)
         {
-            if (Repair && Repair.Held && !Repair.Controller.IsActive)
-            {
-                if (!Repair.Held.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition))
-                {
-                    FocusPrompt = "바닥에 내려놓을 공간이 필요합니다";
-                    return false;
-                }
-                Select(Action.DropShard, "[E] 화분 조각 바닥에 놓기");
-                return true;
-            }
-            if (!planters || !planters.Held) return false;
-            if (!planters.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition))
+            bool shard = Repair && Repair.Held && !Repair.Controller.IsActive;
+            if (!shard && (!planters || !planters.Held)) return false;
+            var bounds = shard ? Repair.Held.FloorBounds : planters.HeldBounds;
+            if (!TryGetFloorPosition(ray, bounds, out floorPosition))
             {
                 FocusPrompt = "바닥에 내려놓을 공간이 필요합니다";
                 return false;
             }
-            Select(Action.DropPlanter, planters.FloorPrompt);
+            if (shard) Select(Action.DropShard, "[E] 화분 조각 바닥에 놓기");
+            else Select(Action.DropPlanter, planters.FloorPrompt);
             return true;
         }
 
@@ -256,16 +249,21 @@ namespace Home
             {
                 if (HoldingDustpan && dustpan.CanReceiveSoil(soil))
                     return Select(Action.Sweep, "[E] 흙 담기");
-                if (HeldTransform == null) FocusPrompt = "쓰레받이가 필요합니다";
-                else if (HoldingDustpan) FocusPrompt = soil.CanCollect
+                if (!HoldingDustpan)
+                {
+                    // A soil trigger can overlap a pickable shard or root.
+                    if (!HeldTransform) FocusPrompt = "쓰레받이가 필요합니다";
+                    return FocusResult.Ignore;
+                }
+                FocusPrompt = soil.CanCollect
                     ? "쓰레받이가 가득 찼습니다" : "흙이 쏟아지는 중입니다";
                 return FocusResult.Blocked;
             }
 
             receiver = collider.GetComponentInParent<ItemReceiver>();
-            if (receiver == null) return FocusResult.Ignore;
-            if (receiver == dustpan && HeldTransform == null)
+            if ((collider == broom || receiver == dustpan) && HeldTransform == null)
                 return Select(Action.TakePan, "[E] 쓰레받이와 빗자루 들기");
+            if (receiver == null) return FocusResult.Ignore;
             if (HoldingDustpan && dustpan.CanTransferTo(receiver))
                 return Select(Action.EmptyPan, "[E] 쓰레기통에 비우기");
             if (garment != null && receiver.CanReceive(garment.id))

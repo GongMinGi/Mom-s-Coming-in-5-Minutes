@@ -84,8 +84,6 @@ namespace MomsComing.CatAI
         private Vector3 pawRestScale;
         private Vector3 startPosition;
         private Quaternion startRotation;
-        private GUIStyle messageStyle;
-        private Font messageFont;
 
         /// <summary>
         /// 플레이어가 츄르를 집어 손에 들고 있는지 반환하는 프로퍼티
@@ -548,86 +546,61 @@ namespace MomsComing.CatAI
             if (Time.timeScale == 0f) return;
             float hintAge = Time.time - hintStartedAt;
             bool showHint = caught == false && hintAge < TotalHintSeconds;
+            // 수리 화면이나 대화 중에는 그쪽 안내를 가리지 않는다.
+            if (house && Cursor.lockState != CursorLockMode.Locked) showHint = false;
             bool showResult = !house && Time.time < resultUntil;
             if (house && !showHint) return;
             if (striking == true || (interaction == Interaction.None && caught == false && showHint == false && showResult == false))
             {
                 return;
             }
-            if (messageStyle == null)
-            {
-                messageFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR" }, 24);
-                messageStyle = new GUIStyle(GUI.skin.box)
-                {
-                    alignment = TextAnchor.MiddleCenter,
-                    font = messageFont,
-                    fontSize = 22,
-                    wordWrap = true
-                };
-            }
-            float center = Screen.width * 0.5f;
-            float row = Screen.height * 0.72f;
-            messageStyle.normal.textColor = Color.white;
+            if (Event.current.type != EventType.Repaint) return;
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(Vector3.one * GameUI.Scale);
+            float center = Screen.width * 0.5f / GameUI.Scale;
+            float height = Screen.height / GameUI.Scale;
+            float row = height * 0.72f;
             if (caught == true || showResult == true)
             {
-                string notice = $"고양이를 놓쳤다!   모은 털 {collectedFur}/{targetFurAmount}가닥";
+                string notice = $"고양이를 놓쳤다!   모은 털 {collectedFur} / {targetFurAmount}가닥";
                 if (collectedFur >= targetFurAmount)
                 {
-                    notice = $"털을 뽑았다!   {collectedFur}/{targetFurAmount}가닥";
+                    notice = $"털을 뽑았다!   {collectedFur} / {targetFurAmount}가닥";
                 }
                 else if (caught == true && striking == false)
                 {
-                    notice = $"좌클릭 연타   모은 털 {collectedFur}/{targetFurAmount}가닥   {holdSeconds - elapsed:0.0}초";
+                    notice = $"[좌클릭] 연타   모은 털 {collectedFur} / {targetFurAmount}가닥   {holdSeconds - elapsed:0.0}초";
                 }
-                GUI.Box(new Rect(center - 210f, row, 420f, 46f), notice, messageStyle);
-                row += 48f;
+                row = GameUI.KeyHint(center, row, notice, 32f).yMax + 12f;
             }
-            if (!house && interaction == Interaction.Grab)
+            if (!house)
             {
-                string text = "[E] 잡기 시도하기";
-                if (readyToCatch == true)
+                string action = interaction switch
                 {
-                    text = "[E] 지금 잡기!";
-                    messageStyle.normal.textColor = new Color(1f, 0.86f, 0.42f);
-                }
-                GUI.Box(new Rect(center - 108f, row, 216f, 46f), text, messageStyle);
-                row += 48f;
-                messageStyle.normal.textColor = Color.white;
-            }
-            if (!house && interaction == Interaction.OfferTreat)
-            {
-                GUI.Box(new Rect(center - 118f, row, 236f, 44f), "[E] 츄르 주기", messageStyle);
-            }
-            else if (!house && interaction == Interaction.PickUpTreat)
-            {
-                GUI.Box(new Rect(center - 118f, row, 236f, 44f), "[E] 츄르 집기", messageStyle);
+                    Interaction.Grab => readyToCatch ? "[E] 지금 잡기!" : "[E] 잡기 시도하기",
+                    Interaction.OfferTreat => "[E] 츄르 주기",
+                    Interaction.PickUpTreat => "[E] 츄르 집기",
+                    _ => null
+                };
+                if (action != null) GameUI.KeyHint(center, row, action, 32f, interaction == Interaction.Grab && readyToCatch);
             }
             if (showHint == true)
             {
-                string line = "아이   “앗, 놀랐나 봐. 쉴 때 살금살금 다가가 볼까?”";
-                if (house) line = "아이   “쉬고 있을 때 Ctrl을 누르고 살금살금 다가가 보자.”";
+                string line = "앗, 놀랐나 봐. 쉴 때 살금살금 다가가 볼까?";
+                if (house) line = "쉬고 있을 때 Ctrl을 누르고 살금살금 다가가 보자.";
                 if (hintAge >= RestHintSeconds && treatPacket != null && treatPacket.gameObject.activeInHierarchy == true)
                 {
-                    line = "아이   “츄르라면 좋아할 텐데… 하나 줘 볼까?”";
-                    if (house && house.Serving) line = "아이   “소파 위 츄르통에서 하나 더 꺼내 볼까?”";
+                    line = "츄르라면 좋아할 텐데… 하나 줘 볼까?";
+                    if (house && house.Serving) line = "소파 위 츄르통에서 하나 더 꺼내 볼까?";
                 }
                 else if (hintAge >= RestHintSeconds)
                 {
-                    line = "아이   “간식은 다 썼네… 다음엔 누워서 쉴 때까지 기다려 보자.”";
+                    line = "간식은 다 썼네… 다음엔 누워서 쉴 때까지 기다려 보자.";
                 }
-                float width = Mathf.Min(670f, Screen.width - 20f);
-                float height = messageStyle.CalcHeight(new GUIContent(line), width) + 10f;
-                GUI.Box(new Rect(center - width * 0.5f, Screen.height * 0.60f - height, width, height), line, messageStyle);
+                // House에서는 화면 가운데에 조작 안내가 있으므로 아래쪽에 띄운다.
+                GameUI.Speech(center, house ? height - 70f : height * 0.60f, 1100f, "아이", line, 36f);
             }
-        }
-
-        private void OnDestroy()
-        {
-            if (messageFont != null)
-            {
-                Destroy(messageFont);
-            }
+            GUI.matrix = previous;
         }
     }
 }

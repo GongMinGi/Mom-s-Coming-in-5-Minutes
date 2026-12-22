@@ -22,8 +22,6 @@ namespace MomsComing.CatAI
         enum Action { None, Cat, Place, Recover, Discard }
         Fur fur;
         Action action;
-        GUIStyle label;
-        Font font;
         public bool HasEvidence => fur == Fur.Scene;
         public bool CanGather => fur == Fur.None;
         internal Transform Serving => serving;
@@ -121,36 +119,25 @@ namespace MomsComing.CatAI
         {
             // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
             if (Time.timeScale == 0f || !capture.Gathering || !CanGather || Event.current.type != EventType.Repaint) return;
-            if (label == null)
-            {
-                font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 28);
-                label = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            }
-
-            float k = Mathf.Min(Screen.height / 1080f, Screen.width / 1500f);
-            float edge = Screen.width - 44 * k;
-            Rect area = new Rect(edge - 194 * k, Screen.height - 296 * k, 194 * k, 194 * k);
+            Matrix4x4 previous = GUI.matrix;
             Color old = GUI.color;
-            GUI.color = new Color(.16f, .13f, .20f, .92f);
+            GUI.matrix = Matrix4x4.Scale(Vector3.one * GameUI.Scale);
+            float right = Screen.width / GameUI.Scale - 44, bottom = Screen.height / GameUI.Scale - 44;
+            var card = new Rect(right - 300, bottom - 330, 300, 330);
+            GameUI.Panel(card, 34, 5);
+            var area = new Rect(card.center.x - 97, card.y + 18, 194, 194);
+            // 아직 모으지 못한 만큼은 어두운 털 뭉치로 보인다.
+            GUI.color = new Color(GameUI.Night.r, GameUI.Night.g, GameUI.Night.b, .92f);
             GUI.DrawTexture(area, gauge);
             GUI.color = Color.white;
             float amount = capture.Progress;
             if (amount > 0)
                 GUI.DrawTextureWithTexCoords(new Rect(area.x, area.yMax - area.height * amount, area.width, area.height * amount),
                     gauge, new Rect(0, 0, 1, amount));
-            label.fontSize = Mathf.Max(13, Mathf.RoundToInt(26 * k));
-            string caption = $"좌클릭 연타   {capture.Remaining:0.0}초";
-            Rect line = new Rect(area.center.x - 134 * k, area.yMax, 268 * k, 54 * k);
-            GUI.color = new Color(.12f, .09f, .15f, .9f);
-            GUI.DrawTexture(line, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, GUI.color, 0, 12 * k);
-            GUI.color = Color.white;
-            GUI.Label(line, caption, label);
+            GameUI.Label(new Rect(card.x, area.yMax + 4, card.width, 50), "좌클릭 연타!", 38, GameUI.Gold);
+            GameUI.Label(new Rect(card.x, area.yMax + 52, card.width, 44), $"{capture.Remaining:0.0}초", 34, GameUI.Cream);
             GUI.color = old;
-        }
-
-        void OnDestroy()
-        {
-            if (font) Destroy(font);
+            GUI.matrix = previous;
         }
     }
 }

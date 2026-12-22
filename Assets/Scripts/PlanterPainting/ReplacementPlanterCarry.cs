@@ -36,8 +36,6 @@ namespace MomsComing.PlanterPainting
         /// </summary>
         public PaintJar HeldPaint { get; private set; }
         private string prompt;
-        private GUIStyle hintStyle;
-        private Font hintFont;
 
         /// <summary>
         /// 화분을 내려놓을 때 복원할 부모와 크기를 기록하고 도색 기능을 연결하는 메서드
@@ -301,38 +299,21 @@ namespace MomsComing.PlanterPainting
         /// </summary>
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(Vector3.one * GameUI.Scale);
+            float x = Screen.width * 0.5f / GameUI.Scale, y = Screen.height * 0.5f / GameUI.Scale;
             if (painting != null && painting.Active == true)
             {
-                GUI.Box(new Rect(Screen.width * 0.5f - 210f, 16f, 420f, 34f),
-                    HeldPaint.ColorName + "   좌클릭 드래그 · 칠하기   우클릭 · 회전   Enter · 끝내기", hintStyle ?? GUI.skin.box);
-                return;
+                GameUI.KeyHint(x, 28f, HeldPaint.ColorName + "   [좌클릭] 드래그해서 칠하기   [우클릭] 회전   [Enter] 끝내기", 28f);
             }
-            if (Cursor.lockState != CursorLockMode.Locked)
+            else if (Cursor.lockState == CursorLockMode.Locked)
             {
-                return;
+                GameUI.Box(new Rect(x - 7f, y - 7f, 14f, 14f), GameUI.Night, 7f);
+                GameUI.Box(new Rect(x - 5f, y - 5f, 10f, 10f), GameUI.Cream, 5f);
+                if (string.IsNullOrEmpty(prompt) == false) GameUI.KeyHint(x, y + 36f, prompt, 32f);
             }
-            if (hintStyle == null)
-            {
-                hintFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 16);
-                hintStyle = new GUIStyle(GUI.skin.box) { font = hintFont, fontSize = 16, alignment = TextAnchor.MiddleCenter };
-            }
-            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-            GUI.DrawTexture(new Rect(center.x - 2f, center.y - 2f, 4f, 4f), Texture2D.whiteTexture);
-            if (string.IsNullOrEmpty(prompt) == false)
-            {
-                GUI.Box(new Rect(center.x - 150f, center.y + 18f, 300f, 32f), prompt, hintStyle);
-            }
-        }
-
-        /// <summary>
-        /// 씬을 닫을 때 안내용 글꼴을 정리하는 메서드
-        /// </summary>
-        private void OnDestroy()
-        {
-            if (hintFont != null)
-            {
-                Destroy(hintFont);
-            }
+            GUI.matrix = previous;
         }
     }
 }

@@ -16,6 +16,8 @@ namespace MomsComing
         public Transform playerRoot;
         [Min(0.1f)] public float interactionDistance = 2.5f;
         public LayerMask interactionMask = ~0;
+        [Tooltip("조준한 위치에 물건을 내려놓을 수 있는 바닥")]
+        [SerializeField] Collider placementFloor;
         public Vector3 holdPosition = new Vector3(0.17f, -0.16f, 0.55f);
         public Vector3 holdEulerAngles = new Vector3(12f, -20f, 8f);
         [Min(0.05f)] public float heldDisplaySize = 0.23f;
@@ -23,7 +25,8 @@ namespace MomsComing
         public string FocusPrompt { get; protected set; } = string.Empty;
         public bool IntroActive { get; internal set; }
         protected virtual string SecondaryPrompt => null;
-        protected virtual Color PromptColor => Color.white;
+        /// <summary>지금 눌러야 하는 순간을 빨간 안내로 강조한다.</summary>
+        protected virtual bool PromptUrgent => false;
         protected abstract Transform HeldTransform { get; }
         protected virtual Transform OtherHand => null;
         readonly HeldItemView heldView = new();
@@ -33,10 +36,6 @@ namespace MomsComing
         protected virtual void ClearFocus() => FocusPrompt = string.Empty;
         protected virtual bool HandleExtraInput() => false;
         protected virtual bool FocusFallback(Ray ray) => false;
-
-        private Texture2D dotTexture;
-        private GUIStyle promptStyle;
-        private Font promptFont;
 
         protected void OnEnable()
         {
@@ -114,19 +113,26 @@ namespace MomsComing
             return ResolveFocus(ray) && InteractWithFocus();
         }
 
-        internal static bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask,
-            Transform held, Bounds bounds, out Vector3 position)
+        static readonly float[] DropDistances = { .9f, .65f, 1.15f };
+
+        protected bool TryGetFloorPosition(Ray ray, Bounds bounds, out Vector3 position)
         {
             position = default;
+            var held = HeldTransform;
             if (!held) return false;
             var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
             if (forward.sqrMagnitude < .001f)
                 forward = Vector3.ProjectOnPlane(playerRoot ? playerRoot.forward : Vector3.forward, Vector3.up).normalized;
-            float floorLimit = playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
-            foreach (float distance in new[] { .9f, .65f, 1.15f })
+            float floorLimit = placementFloor ? placementFloor.bounds.max.y + .005f :
+                playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
+            // Prefer the crosshair on the House floor. Looking straight ahead still drops nearby.
+            RaycastHit aim = default;
+            bool aimed = placementFloor && placementFloor.Raycast(ray, out aim, interactionDistance);
+            for (int i = aimed ? -1 : 0; i < DropDistances.Length; i++)
             {
-                var origin = ray.origin + forward * distance;
-                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, mask, QueryTriggerInteraction.Ignore);
+                var origin = i < 0 ? new Vector3(aim.point.x, ray.origin.y, aim.point.z)
+                    : ray.origin + forward * DropDistances[i];
+                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, interactionMask, QueryTriggerInteraction.Ignore);
                 Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
                 foreach (var hit in hits)
                 {
@@ -142,7 +148,7 @@ namespace MomsComing
                         if (!obstacle.transform.IsChildOf(held)) { blocked = true; break; }
                     if (!blocked)
                         foreach (var obstacle in Physics.RaycastAll(ray.origin, center - ray.origin,
-                            Vector3.Distance(ray.origin, center), mask, QueryTriggerInteraction.Ignore))
+                            Vector3.Distance(ray.origin, center), interactionMask, QueryTriggerInteraction.Ignore))
                             if (!obstacle.transform.IsChildOf(held) &&
                                 !(playerRoot && obstacle.transform.IsChildOf(playerRoot))) { blocked = true; break; }
                     if (!blocked) { position = candidate; return true; }
@@ -163,52 +169,22 @@ namespace MomsComing
 
         protected void OnGUI()
         {
-            if (IntroActive || Cursor.lockState != CursorLockMode.Locked || viewCamera == null) return;
-            if (dotTexture == null) CreateDot();
-            if (promptStyle == null)
-            {
-                promptFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 18);
-                promptStyle = new GUIStyle(GUI.skin.label) { font = promptFont, fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            }
-            Color previous = GUI.color;
-            GUI.color = string.IsNullOrEmpty(FocusPrompt) ? Color.white : new Color(0.67f, 1f, 0.77f);
-            GUI.DrawTexture(new Rect(Screen.width * 0.5f - 3f, Screen.height * 0.5f - 3f, 6f, 6f), dotTexture);
-            if (!string.IsNullOrEmpty(FocusPrompt))
-            {
-                Rect area = new Rect(Screen.width * 0.5f - 150f, Screen.height * 0.5f + 18f, 300f, 30f);
-                GUI.color = new Color(0f, 0f, 0f, 0.85f);
-                GUI.Label(new Rect(area.x + 1f, area.y + 1f, area.width, area.height), FocusPrompt, promptStyle);
-                GUI.color = PromptColor;
-                GUI.Label(area, FocusPrompt, promptStyle);
-            }
+            if (IntroActive || Cursor.lockState != CursorLockMode.Locked || viewCamera == null ||
+                Event.current.type != EventType.Repaint) return;
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(Vector3.one * GameUI.Scale);
+            float x = Screen.width * .5f / GameUI.Scale, y = Screen.height * .5f / GameUI.Scale;
+            bool focused = !string.IsNullOrEmpty(FocusPrompt);
+            float dot = focused ? 7f : 5f;
+            GameUI.Box(new Rect(x - dot - 2f, y - dot - 2f, dot * 2 + 4f, dot * 2 + 4f), GameUI.Night, dot + 2f);
+            GameUI.Box(new Rect(x - dot, y - dot, dot * 2, dot * 2), focused ? GameUI.Gold : GameUI.Cream, dot);
+            float row = y + 36f;
+            if (focused) row = GameUI.KeyHint(x, row, FocusPrompt, 32f, PromptUrgent).yMax + 12f;
             string secondary = SecondaryPrompt;
-            if (!string.IsNullOrEmpty(secondary))
-            {
-                var area = new Rect(Screen.width * .5f - 220, Screen.height * .5f + 48, 440, 30);
-                GUI.color = new Color(0f, 0f, 0f, .85f);
-                GUI.Label(new Rect(area.x + 1, area.y + 1, area.width, area.height), secondary, promptStyle);
-                GUI.color = Color.white;
-                GUI.Label(area, secondary, promptStyle);
-            }
-            GUI.color = previous;
+            if (!string.IsNullOrEmpty(secondary)) GameUI.KeyHint(x, row, secondary, 26f);
+            GUI.matrix = previous;
         }
 
-        private void CreateDot()
-        {
-            dotTexture = new Texture2D(16, 16, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-            for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++)
-            {
-                float distance = Vector2.Distance(new Vector2(x, y), new Vector2(7.5f, 7.5f));
-                dotTexture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(7.5f - distance)));
-            }
-            dotTexture.Apply();
-        }
-
-        protected virtual void OnDestroy()
-        {
-            if (dotTexture != null) Destroy(dotTexture);
-            if (promptFont != null) Destroy(promptFont);
-        }
+        protected virtual void OnDestroy() { }
     }
 }

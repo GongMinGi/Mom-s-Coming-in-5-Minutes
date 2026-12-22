@@ -23,10 +23,11 @@ namespace MomsComing.MomAI
         [SerializeField, Min(200)] private int maxOutputTokens = 1200;
         [SerializeField] private MomRules rules = new MomRules();
 
-        private static readonly Color Ink = new Color32(26, 45, 47, 255);
-        private static readonly Color Paper = new Color32(255, 250, 232, 255);
+        private static readonly Color Ink = GameUI.Night;
+        private static readonly Color Paper = GameUI.Cream;
         private static readonly Color Mint = new Color32(154, 231, 195, 255);
-        private static readonly Color Amber = new Color32(255, 193, 100, 255);
+        private static readonly Color Amber = GameUI.Gold;
+        private const string MomSpeaker = "엄마  ·  ";
         private const string ChatControl = "MomCinematicChat";
         private const string KeyControl = "MomCinematicApiKey";
 
@@ -60,8 +61,6 @@ namespace MomsComing.MomAI
         private bool focusChat;
         private bool focusKey;
         private bool endingReported;
-        private Font font;
-        private GUIStyle label, small, title, subtitleStyle, subtitleShadowStyle, field, button;
         private readonly SuspicionBar suspicionBar = new SuspicionBar();
 #if ENABLE_LEGACY_INPUT_MANAGER
         private bool ownsImeMode;
@@ -86,13 +85,6 @@ namespace MomsComing.MomAI
         public MomConversation Conversation => conversation;
         public string CurrentSubtitle => subtitle;
         public event Action<Ending> ConversationEnded;
-
-        private void Awake()
-        {
-            font = Font.CreateDynamicFontFromOSFont(new[] {
-                "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Arial"
-            }, 32);
-        }
 
         /// <summary>Set the immutable arrival snapshot. Calling this does not start or reload the AI.</summary>
         public void Configure(MomHouseState snapshot, int suspicion)
@@ -167,7 +159,6 @@ namespace MomsComing.MomAI
         {
             RestoreImeMode();
             client.Cancel();
-            if (font != null) Destroy(font);
         }
 
         private void StartConversation()
@@ -451,7 +442,6 @@ namespace MomsComing.MomAI
                 RestoreImeMode();
                 return;
             }
-            EnsureStyles();
             int oldDepth = GUI.depth;
             Matrix4x4 oldMatrix = GUI.matrix;
             Color oldColor = GUI.color;
@@ -483,44 +473,6 @@ namespace MomsComing.MomAI
             GUI.depth = oldDepth;
         }
 
-        private void EnsureStyles()
-        {
-            if (label != null) return;
-            label = new GUIStyle(GUI.skin.label) {
-                font = font, fontSize = 24, wordWrap = true, richText = false,
-                alignment = TextAnchor.MiddleLeft, padding = new RectOffset()
-            };
-            label.normal.textColor = Paper;
-            small = new GUIStyle(label) { fontSize = 19 };
-            title = new GUIStyle(label) { fontSize = 34, fontStyle = FontStyle.Bold };
-            subtitleStyle = new GUIStyle(label) {
-                fontSize = 34, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter
-            };
-            SetControlTextColor(subtitleStyle, Color.white);
-            // IMGUI may defer style evaluation; keep the outline's style immutable and separate.
-            subtitleShadowStyle = new GUIStyle(subtitleStyle);
-            SetControlTextColor(subtitleShadowStyle, Color.white);
-            // The editable controls draw text only; the custom rounded plates own the fill.
-            field = new GUIStyle {
-                font = font, fontSize = 26, alignment = TextAnchor.MiddleLeft,
-                padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(), border = new RectOffset(),
-                richText = false, clipping = TextClipping.Clip, fixedWidth = 0, fixedHeight = 0
-            };
-            SetControlTextColor(field, Paper);
-            button = new GUIStyle {
-                font = font, fontSize = 23, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
-                border = new RectOffset(), padding = new RectOffset(), margin = new RectOffset(),
-                fixedWidth = 0, fixedHeight = 0
-            };
-            SetControlTextColor(button, Ink);
-        }
-
-        private static void SetControlTextColor(GUIStyle style, Color color)
-        {
-            style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor = color;
-            style.onNormal.textColor = style.onHover.textColor = style.onActive.textColor = style.onFocused.textColor = color;
-        }
-
         private void DrawCinematic(float width, float height)
         {
             // Low letterboxing and shadowed white subtitles leave Mom and the doorway visible.
@@ -529,37 +481,34 @@ namespace MomsComing.MomAI
             float left = Mathf.Max(48, (width - 1472) * 0.5f);
             float barWidth = width - left * 2;
             float barY = height - 126;
-            float subtitleBottom = active ? barY - 32 : height - 96;
-            var subtitleRect = new Rect(left + 20, subtitleBottom - 156, barWidth - 40, 156);
+            float subtitleBottom = active ? barY - 44 : height - 60;
             if (!string.IsNullOrEmpty(subtitle))
             {
-                Color subtitleTint = GUI.color;
-                GUI.color = new Color(0, 0, 0, .92f);
-                GUI.Label(new Rect(subtitleRect.x - 2, subtitleRect.y, subtitleRect.width, subtitleRect.height), subtitle, subtitleShadowStyle);
-                GUI.Label(new Rect(subtitleRect.x + 2, subtitleRect.y, subtitleRect.width, subtitleRect.height), subtitle, subtitleShadowStyle);
-                GUI.Label(new Rect(subtitleRect.x, subtitleRect.y + 3, subtitleRect.width, subtitleRect.height), subtitle, subtitleShadowStyle);
-                GUI.color = subtitleTint;
-                GUI.Label(subtitleRect, subtitle, subtitleStyle);
+                // 대화 중의 자막은 모두 엄마 말이고, [ ]로 감싼 도착 자막은 소리 설명이다.
+                bool named = subtitle.StartsWith(MomSpeaker, StringComparison.Ordinal);
+                string line = named ? subtitle.Substring(MomSpeaker.Length) : subtitle;
+                string speaker = named || (active && !subtitle.StartsWith("[", StringComparison.Ordinal)) ? "엄마" : null;
+                GameUI.Speech(width * .5f, subtitleBottom, Mathf.Min(barWidth, 1180), speaker, line, 36);
             }
             if (!active) return;
             if (!keyPrompt && Event.current.type == EventType.Repaint)
-                suspicionBar.Draw(width - 36f, 68f, label);
+                suspicionBar.Draw(width - 36f, 68f);
 
             string hint = conversation.Ending != Ending.None ? EndingName(conversation.Ending)
                 : conversation.IsWaitingForVisit ? "엄마가 확인하러 가고 있어요…"
                 : status;
             if (!string.IsNullOrEmpty(hint))
-                Text(new Rect(left + 12, barY - 30, barWidth - (failedText == null ? 24 : 322), 26), hint, small,
-                    conversation.Ending == Ending.None ? new Color(1, 1, 1, 0.72f) : Mint);
-
+            {
+                var hintRect = new Rect(left + 18, barY - 36, barWidth - (failedText == null ? 36 : 340), 32);
+                GameUI.Label(new Rect(hintRect.x + 1.5f, hintRect.y + 1.5f, hintRect.width, hintRect.height), hint, 24, Ink, TextAnchor.MiddleLeft);
+                GameUI.Label(hintRect, hint, 24, conversation.Ending == Ending.None ? Paper : Amber, TextAnchor.MiddleLeft);
+            }
 
             var bar = new Rect(left, barY, barWidth, 84);
-            Box(bar, new Color(Paper.r, Paper.g, Paper.b, 0.52f), 26);
-            Box(new Rect(bar.x + 1.5f, bar.y + 1.5f, bar.width - 3, bar.height - 3),
-                new Color(Ink.r, Ink.g, Ink.b, 0.8f), 25);
-            Box(new Rect(bar.x + 24, bar.y + 24, 4, 36), CanType ? Mint : new Color(Mint.r, Mint.g, Mint.b, 0.35f), 2);
+            GameUI.Panel(bar, 30, 4, new Color(GameUI.Plum.r, GameUI.Plum.g, GameUI.Plum.b, .94f),
+                CanType ? Amber : GameUI.Faded(Amber));
 
-            var input = new Rect(bar.x + 42, bar.y + 13, bar.width - 152, 58);
+            var input = new Rect(bar.x + 34, bar.y + 13, bar.width - 144, 58);
             var e = Event.current;
             bool enter = e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == ChatControl
                 && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
@@ -567,22 +516,19 @@ namespace MomsComing.MomAI
             if (enter) e.Use();
             GUI.enabled = CanType;
             GUI.SetNextControlName(ChatControl);
-            draft = GUI.TextField(input, draft, MomAIProtocol.MaxInputLength, field);
+            draft = GameUI.TextField(input, draft, MomAIProtocol.MaxInputLength, 32);
             // IME composition (e.g. the first Hangul jamo) is not in draft yet, so hide the hint while composing.
             if (draft.Length == 0 && !(IsComposing && GUI.GetNameOfFocusedControl() == ChatControl))
             {
                 string placeholder = conversation.Ending != Ending.None ? "대화가 끝났어요"
                     : "대화를 입력하세요…";
-                Text(input, placeholder, field, new Color(Paper.r, Paper.g, Paper.b, 0.55f));
+                GameUI.Label(input, placeholder, 32, new Color(Paper.r, Paper.g, Paper.b, 0.55f), TextAnchor.MiddleLeft);
             }
             GUI.enabled = true;
             var send = new Rect(bar.xMax - 74, bar.y + 14, 56, 56);
             bool canSend = CanSend && !string.IsNullOrWhiteSpace(draft);
-            Box(new Rect(send.x - 5, send.y - 5, 66, 66), new Color(Paper.r, Paper.g, Paper.b, 0.28f), 33);
-            Box(send, canSend ? Mint : Paper, 28);
-            GUI.enabled = canSend;
-            if ((GUI.Button(send, "↑", button) || enter) && canSend) pendingText = draft.Trim();
-            GUI.enabled = true;
+            if ((GameUI.Button(send, "", 30, canSend, 28) || enter) && canSend) pendingText = draft.Trim();
+            DrawArrow(send.center, canSend ? Paper : GameUI.Faded(Paper));
 
             if (focusChat && CanType && Event.current.type == EventType.Repaint)
             {
@@ -592,10 +538,10 @@ namespace MomsComing.MomAI
 
             if (failedText != null && !keyPrompt)
             {
-                var retryRect = new Rect(bar.xMax - 280, barY - 38, 118, 30);
-                var keyRect = new Rect(bar.xMax - 146, barY - 38, 134, 30);
-                if (PillButton(retryRect, "다시 보내기", Mint, CanSend)) retry = true;
-                if (PillButton(keyRect, "키 다시 입력", Paper, !client.Busy)) changeKey = true;
+                var retryRect = new Rect(bar.xMax - 312, barY - 44, 146, 38);
+                var keyRect = new Rect(bar.xMax - 158, barY - 44, 146, 38);
+                if (GameUI.Button(retryRect, "다시 보내기", 22, CanSend, 19)) retry = true;
+                if (GameUI.Button(keyRect, "키 다시 입력", 22, !client.Busy, 19)) changeKey = true;
             }
         }
 
@@ -613,8 +559,7 @@ namespace MomsComing.MomAI
         // Read the conversation's total once per update. Repaints never advance the animation.
         private sealed class SuspicionBar
         {
-            private static readonly Color Coral = new Color32(255, 120, 109, 255);
-            private GUIStyle heading, number, badge;
+            private static readonly Color Coral = GameUI.Coral;
             private int score, limit, delta;
             private float from, fill, elapsed;
             private string valueText, deltaText;
@@ -637,11 +582,11 @@ namespace MomsComing.MomAI
                 accent = tone switch
                 {
                     Tone.Angel => Mint,
-                    Tone.Chilly => new Color32(153, 218, 255, 255),
+                    Tone.Chilly => new Color32(173, 205, 255, 255),
                     Tone.Angry => Amber,
                     Tone.Furious => new Color32(255, 152, 86, 255),
                     Tone.AboutToExplode => Coral,
-                    _ => new Color32(255, 94, 125, 255)
+                    _ => new Color32(255, 84, 92, 255)
                 };
             }
 
@@ -662,35 +607,30 @@ namespace MomsComing.MomAI
                 if (elapsed >= 1.45f) delta = 0;
             }
 
-            public void Draw(float right, float top, GUIStyle label)
+            public void Draw(float right, float top)
             {
-                heading ??= new GUIStyle(label) { fontSize = 21, fontStyle = FontStyle.Bold, wordWrap = false };
-                number ??= new GUIStyle(heading) { alignment = TextAnchor.MiddleRight };
-                badge ??= new GUIStyle(heading) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
-
-                float x = right - 444f;
-                Box(new Rect(x, top + 5, 444, 96), new Color(0, 0, 0, .24f), 26);
-                Box(new Rect(x, top, 444, 96), new Color(Paper.r, Paper.g, Paper.b, .65f), 26);
-                Box(new Rect(x + 2, top + 2, 440, 92), Ink, 24);
+                const float width = 500f;
+                float x = right - width;
+                GameUI.Panel(new Rect(x, top, width, 96), 30);
                 DrawEyes(x + 48, top + 48);
-                Text(new Rect(x + 91, top + 12, 130, 36), "엄마 의심도", heading, Paper);
-                var mood = new Rect(x + 222, top + 16, 88, 30);
+                GameUI.Label(new Rect(x + 92, top + 12, 130, 38), "엄마 의심도", 27, Paper, TextAnchor.MiddleLeft);
+                var mood = new Rect(x + 230, top + 16, 100, 30);
                 Box(mood, accent, 15);
-                Text(mood, ToneName(tone), badge, Ink);
-                Text(new Rect(right - 134, top + 12, 112, 36), valueText, number, Paper);
+                GameUI.Label(mood, ToneName(tone), 22, Ink);
+                GameUI.Label(new Rect(right - 134, top + 12, 112, 38), valueText, 27, Paper, TextAnchor.MiddleRight);
 
-                var track = new Rect(x + 92, top + 57, 330, 18);
-                Box(track, new Color32(72, 94, 93, 255), 9);
+                var track = new Rect(x + 92, top + 57, width - 118, 18);
+                Box(track, Ink, 9);
                 if (fill > 0)
                     Box(new Rect(track.x, track.y, track.width * fill, track.height), accent, Mathf.Min(9, track.width * fill / 2));
                 if (delta == 0) return;
 
                 float fade = Mathf.SmoothStep(1, 0, (elapsed - 1.1f) / .35f);
-                var change = new Rect(right - 84, top + 104 - 7 * (1 - fade), 68, 33);
+                var change = new Rect(right - 92, top + 106 - 7 * (1 - fade), 76, 38);
                 Color tint = GUI.color;
                 GUI.color = new Color(1, 1, 1, fade);
-                Box(change, delta > 0 ? Coral : Mint, 16);
-                Text(change, deltaText, badge, Ink);
+                Box(change, delta > 0 ? GameUI.Red : Mint, 19);
+                GameUI.Label(change, deltaText, 28, delta > 0 ? Paper : Ink);
                 GUI.color = tint;
             }
 
@@ -720,35 +660,33 @@ namespace MomsComing.MomAI
 
         private void DrawKeyPrompt(float width, float height)
         {
-            Box(new Rect(0, 0, width, height), new Color(0.025f, 0.07f, 0.075f, 0.68f));
-            var card = new Rect((width - 650) * 0.5f, (height - 406) * 0.5f, 650, 406);
-            Box(new Rect(card.x, card.y + 10, card.width, card.height), new Color(0, 0, 0, 0.28f), 30);
-            Box(card, Ink, 30);
-            Box(new Rect(card.x + 30, card.y + 34, 7, 34), Amber, 3);
-            Text(new Rect(card.x + 53, card.y + 28, 550, 48), "엄마와 대화 준비", title, Paper);
-            Text(new Rect(card.x + 35, card.y + 94, 580, 58), "API 키를 입력하면 엄마와 대화할 준비를 시작해요.", label, Paper);
+            Box(new Rect(0, 0, width, height), GameUI.Dim);
+            var card = new Rect((width - 700) * 0.5f, (height - 440) * 0.5f, 700, 440);
+            GameUI.Panel(card, 48, 5);
+            GameUI.Label(new Rect(card.x, card.y + 30, card.width, 60), "엄마와 대화 준비", 48, Paper);
+            Box(new Rect(card.x + 60, card.y + 100, card.width - 120, 3), new Color(Amber.r, Amber.g, Amber.b, .43f), 1.5f);
+            GameUI.Label(new Rect(card.x + 40, card.y + 114, card.width - 80, 50), "API 키를 입력하면 엄마와 대화할 준비를 시작해요.", 28, Paper);
 
-            var keyRect = new Rect(card.x + 34, card.y + 173, 582, 62);
-            Box(keyRect, new Color(Paper.r, Paper.g, Paper.b, 0.25f), 15);
-            Box(new Rect(keyRect.x + 1, keyRect.y + 1, keyRect.width - 2, keyRect.height - 2),
-                new Color(0.065f, 0.115f, 0.12f), 14);
-            var textRect = new Rect(keyRect.x + 18, keyRect.y + 5, keyRect.width - 36, 52);
+            var keyRect = new Rect(card.x + 50, card.y + 180, card.width - 100, 66);
+            Box(keyRect, Ink, 24);
+            var textRect = new Rect(keyRect.x + 24, keyRect.y + 6, keyRect.width - 48, 54);
             var e = Event.current;
             bool enter = e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == KeyControl
                 && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter);
             if (enter) e.Use();
             GUI.enabled = !client.Busy;
             GUI.SetNextControlName(KeyControl);
-            keyDraft = GUI.PasswordField(textRect, keyDraft, '●', 512, field);
-            if (keyDraft.Length == 0) Text(textRect, "API 키 입력", field, new Color(Paper.r, Paper.g, Paper.b, 0.5f));
+            keyDraft = GameUI.TextField(textRect, keyDraft, 512, 30, password: true);
+            if (keyDraft.Length == 0)
+                GameUI.Label(textRect, "API 키 입력", 30, new Color(Paper.r, Paper.g, Paper.b, 0.5f), TextAnchor.MiddleLeft);
             GUI.enabled = true;
 
             string message = client.Busy ? "AI를 준비하고 있어요…" : keyError;
-            Text(new Rect(card.x + 35, card.y + 246, 580, 46), message, small,
-                keyError.Length == 0 ? Mint : Amber);
-            var connect = new Rect(card.x + 34, card.y + 310, 582, 58);
+            GameUI.Label(new Rect(card.x + 50, card.y + 252, card.width - 100, 64), message, 24,
+                keyError.Length == 0 ? Amber : GameUI.Coral, TextAnchor.MiddleCenter, true);
+            var connect = new Rect((width - 300) * .5f, card.y + 326, 300, 78);
             bool canConnect = !client.Busy && !string.IsNullOrWhiteSpace(keyDraft);
-            if ((PillButton(connect, client.Busy ? "연결 중…" : "연결하기", Mint, canConnect) || enter) && canConnect)
+            if ((GameUI.Button(connect, client.Busy ? "연결 중…" : "연결하기", 42, canConnect, 34) || enter) && canConnect)
                 submitKey = true;
             if (focusKey && !client.Busy && Event.current.type == EventType.Repaint)
             {
@@ -757,29 +695,20 @@ namespace MomsComing.MomAI
             }
         }
 
-        private bool PillButton(Rect rect, string text, Color color, bool enabled)
+        /// <summary>글꼴에 기대지 않고 그리는 보내기 화살표.</summary>
+        private static void DrawArrow(Vector2 center, Color color)
         {
-            Box(rect, enabled ? color : new Color(color.r, color.g, color.b, 0.4f), Mathf.Min(18, rect.height * 0.5f));
-            bool oldEnabled = GUI.enabled;
-            GUI.enabled = enabled;
-            bool clicked = GUI.Button(rect, text, button);
-            GUI.enabled = oldEnabled;
-            return clicked;
+            Box(new Rect(center.x - 2.5f, center.y - 11, 5, 24), color, 2.5f);
+            Matrix4x4 matrix = GUI.matrix;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(center.x, center.y - 11), Quaternion.Euler(0, 0, side * 45), Vector3.one);
+                Box(new Rect(-2.5f, -2.5f, 5, 17), color, 2.5f);
+            }
+            GUI.matrix = matrix;
         }
 
-        private static void Box(Rect rect, Color color, float radius = 0f)
-        {
-            if (Event.current.type != EventType.Repaint) return;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, radius);
-        }
-
-        private static void Text(Rect rect, string text, GUIStyle style, Color color)
-        {
-            Color old = style.normal.textColor;
-            style.normal.textColor = color;
-            GUI.Label(rect, text, style);
-            style.normal.textColor = old;
-        }
+        private static void Box(Rect rect, Color color, float radius = 0f) => GameUI.Box(rect, color, radius);
 
         private static string EndingName(Ending ending)
         {

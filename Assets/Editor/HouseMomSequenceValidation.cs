@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Home;
 using MomsComing;
+using MomsComing.CatAI;
 using MomsComing.MomAI;
 using MomsComing.PlanterPrototype;
 using UnityEditor;
@@ -26,6 +28,16 @@ public static class HouseMomSequenceValidation
     static HouseMomSequenceValidation() => EditorApplication.update += Tick;
 
     public static void Run() => RunScene(false);
+    public static void RunCatArrival()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".CatArrival", true);
+    }
+    public static void RunInteractions()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Interactions", true);
+    }
     public static void RunStorage()
     {
         RunScene(false);
@@ -59,6 +71,8 @@ public static class HouseMomSequenceValidation
         if (!Application.isBatchMode && !visual && !(meter && Environment.GetCommandLineArgs().Contains("HouseMomSequenceValidation.RunMeter")))
             throw new InvalidOperationException("Use -batchmode -executeMethod HouseMomSequenceValidation.Run or RunDuringRepair.");
         CheckClock();
+        SessionState.SetBool(Key + ".CatArrival", false);
+        SessionState.SetBool(Key + ".Interactions", false);
         SessionState.SetBool(Key + ".Storage", false);
         SessionState.SetBool(Key + ".Meter", meter);
         SessionState.SetBool(Key + ".Physics", false);
@@ -114,7 +128,8 @@ public static class HouseMomSequenceValidation
                 throw new TimeoutException("House mom sequence validation timed out.");
             if (!EditorApplication.isPlaying || Time.frameCount < 2 || lastFrame == Time.frameCount) return;
             lastFrame = Time.frameCount;
-            test ??= SessionState.GetBool(Key + ".Outcomes", false) ? CheckOutcomes() :
+            test ??= SessionState.GetBool(Key + ".CatArrival", false) ? CheckCatArrival() :
+                SessionState.GetBool(Key + ".Outcomes", false) ? CheckOutcomes() :
                 SessionState.GetBool(Key + ".Cuts", false) ? CheckCuts() : Check();
             if (test.MoveNext()) return;
             SessionState.SetBool(Key, false);
@@ -293,6 +308,11 @@ public static class HouseMomSequenceValidation
             "the gameplay cursor stays locked after the phone intro");
         Shot("Countdown");
         yield return null;
+        if (SessionState.GetBool(Key + ".Interactions", false))
+        {
+            CheckInteractions(sequence);
+            yield break;
+        }
         if (SessionState.GetBool(Key + ".Storage", false))
         {
             foreach (var step in HouseRepairValidation.Play(repair.house, storageOnly: true)) yield return step;
@@ -416,6 +436,7 @@ public static class HouseMomSequenceValidation
         var conversation = sequence.dialogue.Conversation;
         Require(sequence.dialogue.IsConversationActive && conversation != null && !sequence.dialogue.IsKeyPromptVisible,
             "the editor preview starts the real conversation through the new view");
+        Require(CatStaysCalm(kick.cat), "the cat stays calm during Mom's conversation");
         Require(conversation.Suspicion.InitialSuspicion == 37 && conversation.Total >= 37 && conversation.Total >= 0,
             "the conversation receives the frozen nonnegative suspicion floor");
         // With house actions enabled, Mom may inspect a room before asking her first question.
@@ -591,6 +612,179 @@ public static class HouseMomSequenceValidation
             yield return null;
             Require(Object.FindFirstObjectByType<MainMenu>() && Time.timeScale == 1, verdict + " returns to title");
         }
+    }
+
+    static bool CatStaysCalm(CatRoaming cat)
+    {
+        var alert = cat.GetComponent<CatAlert>();
+        alert.Startle();
+        cat.StartleOnMissedGrab();
+        string state = Field<object>(cat, "state").ToString();
+        return cat.isActiveAndEnabled && alert.IsCalm && !cat.CanAttemptGrab &&
+            !Field<bool>(cat, "escaping") && !Field<bool>(cat, "angerPending") &&
+            state != "Fleeing" && state != "Angry" && state != "Captured" &&
+            !Field<GameObject>(cat, "angerCue").activeSelf;
+    }
+
+    static IEnumerator CheckCatArrival()
+    {
+        foreach (string scenario in new[] { "Angry", "Fleeing", "Captured", "JumpingUp" })
+        {
+            if (scenario != "Angry")
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene("House");
+                yield return null;
+                yield return null;
+            }
+            var seq = Object.FindAnyObjectByType<HouseMomSequence>();
+            var cat = seq.planters.kickoff.cat;
+            var alert = cat.GetComponent<CatAlert>();
+            var capture = cat.GetComponent<CatCapture>();
+            string State() => Field<object>(cat, "state").ToString();
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (seq.planters.kickoff.InProgress && Time.realtimeSinceStartup < deadline) yield return null;
+            cat.StartleOnMissedGrab();
+            Require(State() == "Angry" && alert.IsAngry, "missed grab still triggers anger before arrival");
+            if (scenario != "Angry")
+                while (State() != "Fleeing" && Time.realtimeSinceStartup < deadline) yield return null;
+            if (scenario == "Captured")
+            {
+                SetField(capture, "readyToCatch", true);
+                typeof(CatCapture).GetMethod("AttemptGrab", Private).Invoke(capture, null);
+            }
+            if (scenario == "JumpingUp")
+            {
+                var table = Field<CatClimbSpot>(cat, "escapeTable");
+                cat.transform.position = table.ApproachPosition;
+                SetField(cat, "climbTarget", table);
+                typeof(CatRoaming).GetMethod("TryBeginEscapeClimb", Private).Invoke(cat, null);
+                typeof(CatRoaming).GetMethod("AdvanceState", Private).Invoke(cat, new object[] { .12f });
+                cat.StartleOnMissedGrab();
+            }
+            Require(State() == scenario, "pre-arrival cat state " + scenario);
+            seq.FinishCountdownNow();
+            while (!seq.ArrivalStarted) yield return null;
+            Require(!capture.enabled && CatStaysCalm(cat), "arrival cancels " + scenario);
+            float until = Time.time + 1.6f;
+            while (Time.time < until)
+            {
+                yield return null;
+                if (!CatStaysCalm(cat)) throw new InvalidOperationException("Cat reacted again after " + scenario);
+            }
+            Require(scenario != "JumpingUp" || State() != "JumpingUp", "no renewed chase after " + scenario);
+        }
+    }
+
+    // Use the actual House floor, opening debris, receivers and E-key targeting path.
+    static void CheckInteractions(HouseMomSequence sequence)
+    {
+        var pots = sequence.planters;
+        var repair = sequence.repair;
+        var house = repair.house;
+        var pan = house.dustpan;
+        var bin = Object.FindObjectsByType<ItemReceiver>()
+            .Single(r => r.Kind == ReceiverKind.TrashBin && r.Catalog == pan.Catalog);
+        var spill = pots.Hero.spill;
+        var meter = GameplaySuspicionManager.Instance;
+        int before = meter.CurrentSuspicion;
+        MomHouseState Snapshot() => HouseMomStateCapture.Capture(pots, repair, sequence.openings,
+            null, Vector3.zero, false, false);
+
+        void Use(Ray ray, string prompt)
+        {
+            Physics.SyncTransforms();
+            bool focused = house.ResolveFocus(ray);
+            string actual = house.FocusPrompt;
+            Require(focused && actual.Contains(prompt) && house.TryInteract(ray),
+                prompt + " at " + ray + " (" + actual + ")");
+        }
+
+        void AimAt(IEnumerable<Collider> targets, string prompt)
+        {
+            Physics.SyncTransforms();
+            foreach (var target in targets.Where(c => c && c.enabled))
+            foreach (var offset in new[] { Vector3.up, Vector3.right, Vector3.left, Vector3.back, Vector3.forward })
+            {
+                var ray = new Ray(target.bounds.center + offset * .8f, -offset);
+                if (!house.ResolveFocus(ray) || !house.FocusPrompt.Contains(prompt)) continue;
+                Use(ray, prompt);
+                return;
+            }
+            throw new InvalidOperationException("No interaction ray for " + prompt + " (last: " + house.FocusPrompt + ")");
+        }
+
+        Require(spill.CanCollect && Snapshot().soilOnFloor && pan.Count == 0 && bin.Count == 0, "opening spill");
+        AimAt(new[] { Field<BoxCollider>(house, "broom") }, "쓰레받이와 빗자루 들기");
+        AimAt(GameObject.Find("Dustpan return").GetComponents<Collider>(), "쓰레받이 반납");
+        AimAt(pan.GetComponents<Collider>(), "쓰레받이와 빗자루 들기");
+        AimAt(spill.GetComponentsInChildren<Collider>(), "흙 담기");
+        Require(pan.Count == 1 && !spill.CanCollect && !Snapshot().soilOnFloor &&
+            meter.CurrentSuspicion == before, "swept one spill, reward deferred until disposal");
+        var load = pan.GetItemId(0);
+        AimAt(bin.GetComponentsInChildren<Collider>(), "쓰레기통에 비우기");
+        Require(pan.Count == 0 && bin.Count == 1 && bin.GetItemId(0) == load && !pan.CanTransferTo(bin) &&
+            meter.CurrentSuspicion == before - 2, "soil transferred and credited once");
+        AimAt(GameObject.Find("Dustpan return").GetComponents<Collider>(), "쓰레받이 반납");
+
+        var eye = house.viewCamera.transform.position;
+        var floor = GameObject.Find("Floor collision").GetComponent<Collider>();
+        Ray FreeSpot(string prompt)
+        {
+            Physics.SyncTransforms();
+            for (int i = 0; i < 12; i++)
+            {
+                var direction = Quaternion.Euler(0, i * 30, 0) * Vector3.forward;
+                var point = eye + direction * .74f;
+                point.y = floor.bounds.max.y;
+                var ray = new Ray(eye, point - eye);
+                if (Physics.CheckBox(point + Vector3.up * .5f, new Vector3(.27f, .49f, .27f),
+                    Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (house.ResolveFocus(ray) && house.FocusPrompt.Contains(prompt)) return ray;
+            }
+            throw new InvalidOperationException("No free floor near " + eye + " for " + prompt);
+        }
+
+        AimAt(pots.Hero.ceramicShards.Select(s => s.GetComponent<Collider>()), "화분 조각 줍기");
+        var piece = repair.Held;
+        var drop = FreeSpot("화분 조각 바닥에 놓기");
+        var obstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        try
+        {
+            var forward = Vector3.ProjectOnPlane(drop.direction, Vector3.up).normalized;
+            obstacle.transform.SetPositionAndRotation(eye + forward * .9f, Quaternion.LookRotation(forward));
+            obstacle.transform.localScale = new Vector3(.5f, 2.5f, .8f);
+            Physics.SyncTransforms();
+            Require(!house.TryInteract(drop) && repair.Held == piece && piece.IsHeld,
+                "blocked floor keeps the original piece in hand");
+        }
+        finally
+        {
+            obstacle.SetActive(false);
+            Object.Destroy(obstacle);
+        }
+        Use(drop, "화분 조각 바닥에 놓기");
+        Require(floor.Raycast(drop, out var hit, house.interactionDistance) && !repair.Held &&
+            Vector3.Distance(piece.GetComponent<Renderer>().bounds.center, hit.point) < .09f, "shard lands at crosshair");
+        AimAt(piece.GetComponents<Collider>(), "화분 조각 줍기");
+        Require(repair.Held == piece, "same shard recovered");
+        AimAt(new[] { repair.tabletop }, "화분 조각 놓기");
+        Require(repair.surface.OccupiedCount == 1, "table still takes precedence");
+
+        int index = Enumerable.Range(1, 6).Single(i => pots.At(i) == pots.OriginalBalconyPileaPot);
+        var pot = pots.At(index);
+        var plant = pot.plantBody;
+        AimAt(new[] { pot.intactCollider }, "화분 들기");
+        Use(FreeSpot("화분 바닥에 놓기"), "화분 바닥에 놓기");
+        Require(!pots.Held && !pot.IsBroken && !pots.At(index), "floor pot stays intact");
+        Use(new Ray(pot.transform.position + new Vector3(.7f, .46f, 0), Vector3.left), "식물 뽑기");
+        Use(FreeSpot("식물 바닥에 놓기"), "식물 바닥에 놓기");
+        Require(!pots.Held && Snapshot().pilea == PileaPlace.Floor, "loose plant is on the floor");
+        AimAt(plant.GetComponents<Collider>(), "식물 줍기");
+        Require(pots.Held == plant.transform, "same plant recovered");
+        AimAt(new[] { pot.intactCollider }, "심기");
+        AimAt(new[] { pot.intactCollider }, "화분 들기");
+        Use(new Ray(pots.balcony[index - 1].position + Vector3.up, Vector3.down), "화분 놓기");
+        Require(pots.At(index) == pot && pot.plantBody == plant && !pots.Held, "original shelf and plant restored");
     }
 
     static IEnumerator CheckPhysics(HouseMomSequence sequence)

@@ -92,7 +92,7 @@ namespace MomsComing.MomAI
             {
                 case Obs.PotBroken: return "거실 테이블 옆에 깨진 화분과 파편이 있다";
                 case Obs.PotMissing: return "거실 테이블 위에 화분이 없다";
-                case Obs.MonsteraFloor: return "몬스테라가 흙과 함께 바닥에 쓰러져 있다";
+                case Obs.MonsteraFloor: return "몬스테라가 바닥에 있다";
                 case Obs.FurAtPot: return "화분 옆에 고양이 털이 있다";
                 case Obs.Soil: return "바닥에 흙이 흩어져 있다";
                 case Obs.PlantOff: return "화분에 몬스테라가 아닌 다른 식물이 심겨 있다";
