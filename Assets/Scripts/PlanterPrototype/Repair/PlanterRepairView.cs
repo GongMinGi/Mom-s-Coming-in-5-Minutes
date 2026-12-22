@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MomsComing.PlanterPrototype
 {
@@ -9,47 +10,56 @@ namespace MomsComing.PlanterPrototype
         [SerializeField] private GameObject repairPanel;
         [SerializeField] private TMP_Text pieceCountText, resultText;
         [SerializeField] private TMP_Text instructionsText, glueText;
-        private TMP_FontAsset runtimeFont;
-        private bool visible;
-        private string countMessage = string.Empty;
-        private string resultMessage = string.Empty;
-        private string glueMessage = string.Empty;
-        private Font fallbackFont;
-        private GUIStyle fallbackStyle;
+        private Image resultFrame;
 
         public bool IsReady => repairPanel && pieceCountText && resultText;
 
         private void Awake()
         {
             if (repairPanel) repairPanel.SetActive(false);
-            foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true))
+            if (IsReady) ApplyStyle();
+        }
+
+        /// <summary>씬마다 저장된 수리 화면을 메뉴와 같은 판과 글꼴로 바꾼다.</summary>
+        private void ApplyStyle()
+        {
+            // 판을 새로 끼우는 동안 자식 순서가 바뀌므로 목록을 먼저 떠 둔다.
+            var children = new Transform[repairPanel.transform.childCount];
+            for (int i = 0; i < children.Length; i++) children[i] = repairPanel.transform.GetChild(i);
+            foreach (Transform child in children)
             {
-                text.raycastTarget = false;
-                if (text.font && text.font.HasCharacter('조')) continue;
-                if (!runtimeFont)
-                {
-                    foreach (string family in new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" })
-                    {
-                        runtimeFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
-                        if (runtimeFont) break;
-                    }
-                }
-                if (runtimeFont) text.font = runtimeFont;
+                if (child.TryGetComponent<Image>(out var bar)) bar.enabled = false;
+                else if (child.name == "LeftTitle") Frame(child, new Vector2(.26f, 1f), new Vector2(0f, -30f), new Vector2(330f, 84f), 46f);
+                else if (child.name == "RightTitle") Frame(child, new Vector2(.74f, 1f), new Vector2(0f, -30f), new Vector2(330f, 84f), 46f);
             }
+            Frame(pieceCountText.transform, Vector2.zero, new Vector2(40f, 34f), new Vector2(390f, 124f), 42f);
+            if (glueText) Frame(glueText.transform, Vector2.right, new Vector2(-40f, 34f), new Vector2(300f, 124f), 42f);
             if (instructionsText)
-                instructionsText.text = "조각 클릭 · 왼쪽 윤곽으로 드래그\n마우스 오른쪽 드래그: 화분 회전   |   ESC: 취소";
+            {
+                Frame(instructionsText.transform, new Vector2(.5f, 0f), new Vector2(0f, 34f), new Vector2(860f, 124f), 34f);
+                instructionsText.text = GameUI.Keys("조각을 [클릭]해 왼쪽 윤곽으로 [드래그]\n[오른쪽 드래그] 화분 회전      [ESC] 취소");
+            }
+            resultFrame = Frame(resultText.transform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(760f, 200f), 64f);
+        }
+
+        private static Image Frame(Transform text, Vector2 anchor, Vector2 position, Vector2 size, float fontSize)
+        {
+            Image frame = GameUI.Frame(text.name + " frame", text.parent);
+            GameUI.Place(frame.rectTransform, anchor, position, size);
+            text.SetParent(frame.transform, false);
+            GameUI.Fill((RectTransform)text, 24f, 8f);
+            GameUI.Write(text.GetComponent<TMP_Text>(), fontSize);
+            return frame;
         }
 
         public void Show()
         {
-            visible = true;
             if (repairPanel) repairPanel.SetActive(true);
             ShowResult(string.Empty);
         }
 
         public void Hide()
         {
-            visible = false;
             if (repairPanel) repairPanel.SetActive(false);
         }
 
@@ -57,45 +67,20 @@ namespace MomsComing.PlanterPrototype
 
         public void UpdatePieceCount(int current, int collected, int required)
         {
-            countMessage = $"조립 {current} / {collected}    모은 조각 {collected} / 전체 {required}";
-            if (pieceCountText) pieceCountText.text = countMessage;
+            if (pieceCountText) pieceCountText.text = $"조립 <color=#FFBA24>{current}</color> / {collected}\n<size=75%>모은 조각 {collected} / 전체 {required}</size>";
         }
 
         public void UpdateGlue(bool available)
         {
-            glueMessage = available ? "본드 보유" : "본드 없음";
-            if (glueText) glueText.text = glueMessage;
+            if (!glueText) return;
+            glueText.text = available ? "본드 보유" : "본드 없음";
+            glueText.color = available ? GameUI.Gold : GameUI.Coral;
         }
 
         public void ShowResult(string message)
         {
-            resultMessage = message;
             if (resultText) resultText.text = message;
-        }
-
-        private void OnGUI()
-        {
-            if (!visible || IsReady) return;
-            if (fallbackStyle == null)
-            {
-                fallbackFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 20);
-                fallbackStyle = new GUIStyle(GUI.skin.box) { font = fallbackFont, fontSize = 20, alignment = TextAnchor.MiddleCenter };
-                fallbackStyle.normal.textColor = Color.white;
-            }
-            GUI.Box(new Rect(20, 20, Screen.width - 40, 55), countMessage + "    " + glueMessage, fallbackStyle);
-            GUI.Box(new Rect(20, Screen.height - 85, Screen.width - 40, 65),
-                string.IsNullOrEmpty(resultMessage) ? "조각 클릭 · 왼쪽 윤곽으로 드래그\n오른쪽 드래그: 화분 회전    ESC: 취소" : resultMessage, fallbackStyle);
-        }
-
-        private void OnDestroy()
-        {
-            if (runtimeFont)
-            {
-                if (runtimeFont.material) Destroy(runtimeFont.material);
-                foreach (Texture2D atlas in runtimeFont.atlasTextures) if (atlas) Destroy(atlas);
-                Destroy(runtimeFont);
-            }
-            if (fallbackFont) Destroy(fallbackFont);
+            if (resultFrame) resultFrame.gameObject.SetActive(!string.IsNullOrEmpty(message));
         }
     }
 }

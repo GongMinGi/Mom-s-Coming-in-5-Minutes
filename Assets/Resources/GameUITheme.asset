@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e591384b8a7069f49b001416ba1950a6, type: 3}
+  m_Name: GameUITheme
+  m_EditorClassIdentifier: Assembly-CSharp::MomsComing.GameUITheme
+  font: {fileID: 12800000, guid: 161fa161380619b4b8004e7af257e4cf, type: 3}
+  textFont: {fileID: 11400000, guid: 8096879cdf954e0448027223612cce88, type: 2}
+  panel: {fileID: 21300000, guid: b6f764e9bbf828449b095f28c0b53fc1, type: 3}
+  button: {fileID: 21300000, guid: 7f449cfe4e43bb941af67050e87b9d22, type: 3}
+  barTrack: {fileID: 21300000, guid: e936313208b084a4d9bb6fefa44d0ec1, type: 3}
+  barFill: {fileID: 21300000, guid: f8a29bda7b035404b91a0866be28a9b9, type: 3}

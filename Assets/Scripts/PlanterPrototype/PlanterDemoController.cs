@@ -34,7 +34,6 @@ namespace MomsComing.PlanterPrototype
         private GUIStyle smallStyle;
         private GUIStyle buttonStyle;
         private Texture2D panelTexture;
-        private Font interfaceFont;
         private bool lookingBeforeRepair;
 
         private void Start()
@@ -242,16 +241,16 @@ namespace MomsComing.PlanterPrototype
         private void InitializeStyles()
         {
             if (titleStyle != null) return;
-            interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 18);
-            titleStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 25, fontStyle = FontStyle.Bold };
-            titleStyle.normal.textColor = new Color(0.98f, 0.94f, 0.84f);
-            labelStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 15 };
-            labelStyle.normal.textColor = new Color(0.92f, 0.92f, 0.86f);
-            smallStyle = new GUIStyle(labelStyle) { fontSize = 12 };
-            smallStyle.normal.textColor = new Color(0.71f, 0.79f, 0.75f);
-            buttonStyle = new GUIStyle(GUI.skin.button) { font = interfaceFont, fontSize = 15, fontStyle = FontStyle.Bold };
+            Font interfaceFont = GameUI.Theme ? GameUI.Theme.font : null;
+            titleStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 29, fontStyle = FontStyle.Bold };
+            titleStyle.normal.textColor = GameUI.Cream;
+            labelStyle = new GUIStyle(GUI.skin.label) { font = interfaceFont, fontSize = 18 };
+            labelStyle.normal.textColor = GameUI.Cream;
+            smallStyle = new GUIStyle(labelStyle) { fontSize = 15 };
+            smallStyle.normal.textColor = GameUI.Gold;
+            buttonStyle = new GUIStyle(GUI.skin.button) { font = interfaceFont, fontSize = 17, fontStyle = FontStyle.Bold };
             panelTexture = new Texture2D(1, 1);
-            panelTexture.SetPixel(0, 0, new Color(0.065f, 0.13f, 0.12f, 0.94f));
+            panelTexture.SetPixel(0, 0, GameUI.Plum);
             panelTexture.Apply();
         }
 
@@ -329,7 +328,6 @@ namespace MomsComing.PlanterPrototype
             if (planter != null) planter.Resetting -= ResetCountdown;
             countdownView?.Dispose();
             if (panelTexture != null) Destroy(panelTexture);
-            if (interfaceFont != null) Destroy(interfaceFont);
         }
     }
 }

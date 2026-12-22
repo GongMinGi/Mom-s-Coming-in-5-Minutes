@@ -211,7 +211,7 @@ namespace MomsComing.MomAI
         {
             if (label == null)
             {
-                var font = Font.CreateDynamicFontFromOSFont("Malgun Gothic", 16);
+                var font = GameUI.Theme ? GameUI.Theme.font : null;
                 label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 16, wordWrap = true };
                 small = new GUIStyle(label) { fontSize = 13 };
                 button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 16, alignment = TextAnchor.MiddleLeft, wordWrap = true };

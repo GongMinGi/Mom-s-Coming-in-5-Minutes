@@ -47,8 +47,7 @@ namespace Home
         protected override Transform HeldTransform => HoldingDustpan ? dustpan.transform :
             garment != null ? garment.source : planters && planters.Held ? planters.Held :
             Repair && Repair.Held ? Repair.Held.transform : catInteraction ? catInteraction.Held : null;
-        protected override Color PromptColor => action == Action.Cat && catInteraction.Ready
-            ? new Color(1f, .86f, .42f) : base.PromptColor;
+        protected override bool PromptUrgent => action == Action.Cat && catInteraction.Ready;
         protected override string SecondaryPrompt => HoldingDustpan ? panStatus :
             garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
             planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;

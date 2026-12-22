@@ -19,7 +19,6 @@ namespace MomsComing.PlanterPrototype
         [SerializeField, Min(100f)] private float timerBottleHeight = 260f;
         [SerializeField, Min(24f)] private float progressFontSize = 88f;
 
-        private const string RequiredGlyphs = "0123456789% .!·:|/ESCs이제 본드를 칠하자 금이 간 부분에 본드 칠하기 마우스 왼쪽 누르기 오른쪽 드래그 화분 회전 주기적으로 다시 클릭하면 굵어집니다 남은 시간 초 다 떨어졌다 수리 완료 취소 접합에 실패했다";
         private RectTransform canvasRect, pointerRoot;
         private GameObject hud;
         private Image cursorImage;
@@ -27,13 +26,14 @@ namespace MomsComing.PlanterPrototype
         private TMP_Text progressText, timerText, messageText;
         private Sprite bottleSprite;
         private Texture2D bottleTexture;
-        private TMP_FontAsset runtimeFont;
+        private Image coverageFill;
+        private GameObject messageFrame;
         private bool cursorCaptured, wasCursorVisible;
         private CursorLockMode previousLock;
 
         public void Show(PlanterGluePickup source, PlanterRepairView repairView)
         {
-            if (!hud) Build(source, repairView);
+            if (!hud) Build(source);
             hud.SetActive(true);
             UpdateProgress(0f, 1f, 0f);
             SetMessage("이제 본드를 칠하자");
@@ -46,6 +46,9 @@ namespace MomsComing.PlanterPrototype
             // Keep 100% exclusive to an actually completed repair.
             int percent = coverage01 >= 1f ? 100 : Mathf.FloorToInt(Mathf.Clamp01(coverage01) * 100f);
             progressText.text = percent + "%";
+            // 둥근 끝이 찌그러지지 않게 그림을 자르지 않고 막대의 오른쪽 끝만 옮긴다.
+            coverageFill.enabled = coverage01 > .005f;
+            coverageFill.rectTransform.anchorMax = new Vector2(Mathf.Lerp(.05f, 1f, coverage01), 1f);
             timeSlider.SetValueWithoutNotify(1f - Mathf.Clamp01(remaining01));
             timerText.text = Mathf.CeilToInt(Mathf.Max(0f, remainingSeconds)) + "초";
         }
@@ -62,7 +65,9 @@ namespace MomsComing.PlanterPrototype
 
         public void SetMessage(string message)
         {
-            if (messageText) messageText.text = message ?? string.Empty;
+            if (!messageText) return;
+            messageText.text = message ?? string.Empty;
+            messageFrame.SetActive(!string.IsNullOrEmpty(message));
         }
 
         /// <summary>Leaves progress and the empty bottle visible while the result is displayed.</summary>
@@ -97,9 +102,8 @@ namespace MomsComing.PlanterPrototype
             cursorCaptured = false;
         }
 
-        private void Build(PlanterGluePickup source, PlanterRepairView repairView)
+        private void Build(PlanterGluePickup source)
         {
-            TMP_FontAsset font = FindFont(repairView);
             bottleSprite = CreateBottleSprite(source);
             hud = new GameObject("PlanterGlueHUD (runtime)", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
             hud.transform.SetParent(transform, false);
@@ -115,25 +119,36 @@ namespace MomsComing.PlanterPrototype
             group.interactable = false;
             canvasRect = (RectTransform)hud.transform;
 
-            progressText = Text("Coverage", canvasRect, font, progressFontSize, TextAlignmentOptions.TopLeft);
-            Place(progressText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -35f), new Vector2(360f, 125f));
-            progressText.fontStyle = FontStyles.Bold;
-            progressText.outlineWidth = .16f;
-            progressText.outlineColor = new Color32(28, 24, 20, 255);
-            var caption = Text("Coverage label", canvasRect, font, 26f, TextAlignmentOptions.TopLeft);
-            Place(caption.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(54f, -151f), new Vector2(480f, 44f));
+            var progress = GameUI.Frame("Coverage frame", canvasRect).rectTransform;
+            GameUI.Place(progress, new Vector2(0f, 1f), new Vector2(40f, -34f), new Vector2(480f, 214f));
+            progressText = Text("Coverage", progress, progressFontSize, TextAlignmentOptions.Left);
+            GameUI.Place(progressText.rectTransform, new Vector2(0f, 1f), new Vector2(34f, -10f), new Vector2(400f, 96f));
+            progressText.color = GameUI.Gold;
+            var track = GameUI.Picture("Coverage track", progress, GameUI.Theme ? GameUI.Theme.barTrack : null);
+            track.type = Image.Type.Sliced;
+            track.pixelsPerUnitMultiplier = 2f;
+            GameUI.Place(track.rectTransform, new Vector2(.5f, 1f), new Vector2(0f, -112f), new Vector2(412f, 24f));
+            coverageFill = GameUI.Picture("Coverage fill", track.transform, GameUI.Theme ? GameUI.Theme.barFill : null);
+            coverageFill.type = Image.Type.Sliced;
+            coverageFill.pixelsPerUnitMultiplier = 3f;
+            GameUI.Fill(coverageFill.rectTransform, 4f, 4f);
+            var caption = Text("Coverage label", progress, 34f, TextAlignmentOptions.Left);
+            GameUI.Place(caption.rectTransform, Vector2.zero, new Vector2(34f, 16f), new Vector2(420f, 48f));
             caption.text = "금이 간 부분에 본드 칠하기";
 
-            messageText = Text("Message", canvasRect, font, 42f, TextAlignmentOptions.Center);
-            Place(messageText.rectTransform, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0f, -42f), new Vector2(860f, 94f));
-            messageText.color = new Color(1f, .9f, .68f);
-            messageText.outlineWidth = .12f;
-            var controls = Text("Controls", canvasRect, font, 25f, TextAlignmentOptions.BottomLeft);
-            Place(controls.rectTransform, Vector2.zero, Vector2.zero, new Vector2(48f, 35f), new Vector2(1420f, 90f));
-            controls.text = "마우스 왼쪽 누르기: 본드 칠하기   |   오른쪽 드래그: 화분 회전   |   ESC: 취소\n주기적으로 다시 클릭하면 본드가 굵어집니다";
-            controls.outlineWidth = .1f;
+            var message = GameUI.Frame("Message frame", canvasRect);
+            GameUI.Place(message.rectTransform, new Vector2(.5f, 1f), new Vector2(0f, -34f), new Vector2(720f, 150f));
+            messageFrame = message.gameObject;
+            messageText = Text("Message", message.transform, 52f, TextAlignmentOptions.Center);
+            GameUI.Fill(messageText.rectTransform, 24f, 8f);
 
-            BuildTimer(font);
+            var help = GameUI.Frame("Controls frame", canvasRect);
+            GameUI.Place(help.rectTransform, Vector2.zero, new Vector2(40f, 34f), new Vector2(1010f, 124f));
+            var controls = Text("Controls", help.transform, 34f, TextAlignmentOptions.Center);
+            GameUI.Fill(controls.rectTransform, 24f, 8f);
+            controls.text = GameUI.Keys("[왼쪽 누르기] 본드 칠하기      [오른쪽 드래그] 화분 회전      [ESC] 취소\n주기적으로 다시 클릭하면 본드가 굵어져요");
+
+            BuildTimer();
             pointerRoot = Rect("Bottle cursor", canvasRect);
             pointerRoot.anchorMin = pointerRoot.anchorMax = new Vector2(.5f, .5f);
             // Image uses RectTransform's pivot; copy the measured outlet pivot from the sprite.
@@ -144,11 +159,13 @@ namespace MomsComing.PlanterPrototype
             cursorImage.raycastTarget = false;
         }
 
-        private void BuildTimer(TMP_FontAsset font)
+        private void BuildTimer()
         {
             float width = timerBottleHeight * bottleSprite.rect.width / bottleSprite.rect.height;
-            RectTransform timer = Rect("Glue timer (Top to Bottom Slider)", canvasRect);
-            Place(timer, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-44f, 88f), new Vector2(width, timerBottleHeight));
+            var card = GameUI.Frame("Glue timer frame", canvasRect).rectTransform;
+            GameUI.Place(card, Vector2.right, new Vector2(-40f, 34f), new Vector2(width + 72f, timerBottleHeight + 96f));
+            RectTransform timer = Rect("Glue timer (Top to Bottom Slider)", card);
+            GameUI.Place(timer, new Vector2(.5f, 1f), new Vector2(0f, -22f), new Vector2(width, timerBottleHeight));
             var bottle = FillImage("Remaining bottle", timer, bottleSprite, Color.white);
             bottle.transform.SetAsFirstSibling();
             RectTransform fillArea = Rect("Fill area", timer);
@@ -158,7 +175,7 @@ namespace MomsComing.PlanterPrototype
             clip.gameObject.AddComponent<RectMask2D>();
             // Slider changes the clipping rectangle's anchors. The black image stays full size,
             // anchored to the top, so the silhouette is never squeezed or stretched by time.
-            Image black = FillImage("Used glue", clip, bottleSprite, Color.black);
+            Image black = FillImage("Used glue", clip, bottleSprite, GameUI.Night);
             RectTransform blackRect = black.rectTransform;
             blackRect.anchorMin = new Vector2(0f, 1f);
             blackRect.anchorMax = new Vector2(1f, 1f);
@@ -174,36 +191,14 @@ namespace MomsComing.PlanterPrototype
             timeSlider.direction = Slider.Direction.TopToBottom;
             timeSlider.fillRect = clip;
             timeSlider.SetValueWithoutNotify(0f);
-            timerText = Text("Remaining seconds", canvasRect, font, 32f, TextAlignmentOptions.Center);
-            Place(timerText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 35f), new Vector2(width + 32f, 48f));
+            timerText = Text("Remaining seconds", card, 46f, TextAlignmentOptions.Center);
+            GameUI.Place(timerText.rectTransform, new Vector2(.5f, 0f), new Vector2(0f, 14f), new Vector2(width + 60f, 56f));
         }
 
-        private TMP_FontAsset FindFont(PlanterRepairView repairView)
+        private static TMP_Text Text(string name, Transform parent, float size, TextAlignmentOptions alignment)
         {
-            TMP_FontAsset existing = null;
-            if (repairView)
-                foreach (TMP_Text text in repairView.GetComponentsInChildren<TMP_Text>(true))
-                    if (text.font) { existing = text.font; break; }
-            if (existing && existing.HasCharacters(RequiredGlyphs)) return existing;
-            foreach (string family in new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" })
-            {
-                runtimeFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
-                if (!runtimeFont) continue;
-                runtimeFont.TryAddCharacters(RequiredGlyphs);
-                return runtimeFont;
-            }
-            return existing ? existing : TMP_Settings.defaultFontAsset;
-        }
-
-        private static TMP_Text Text(string name, Transform parent, TMP_FontAsset font, float size, TextAlignmentOptions alignment)
-        {
-            RectTransform rect = Rect(name, parent);
-            var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font) text.font = font;
-            text.fontSize = size;
-            text.alignment = alignment;
-            text.color = Color.white;
-            text.raycastTarget = false;
+            var text = Rect(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
+            GameUI.Write(text, size, alignment);
             return text;
         }
 
@@ -212,14 +207,6 @@ namespace MomsComing.PlanterPrototype
             var obj = new GameObject(name, typeof(RectTransform));
             obj.transform.SetParent(parent, false);
             return (RectTransform)obj.transform;
-        }
-
-        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
-        {
-            rect.anchorMin = rect.anchorMax = anchor;
-            rect.pivot = pivot;
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
         }
 
         private static void Stretch(RectTransform rect)
@@ -353,10 +340,6 @@ namespace MomsComing.PlanterPrototype
             if (hud) Destroy(hud);
             if (bottleSprite) Destroy(bottleSprite);
             if (bottleTexture) Destroy(bottleTexture);
-            if (!runtimeFont) return;
-            if (runtimeFont.material) Destroy(runtimeFont.material);
-            foreach (Texture2D atlas in runtimeFont.atlasTextures) if (atlas) Destroy(atlas);
-            Destroy(runtimeFont);
         }
     }
 }

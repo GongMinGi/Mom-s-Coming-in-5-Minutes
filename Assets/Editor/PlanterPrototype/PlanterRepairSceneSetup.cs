@@ -224,33 +224,8 @@ namespace MomsComing.PlanterPrototype.Editor
             return pickup;
         }
 
-        private static TMP_FontAsset EnsureKoreanFont()
-        {
-            string path = AssetRoot + "/Repair Korean SDF.asset";
-            var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
-            if (existing) return existing;
-            var font = TMP_FontAsset.CreateFontAsset("Malgun Gothic", "Regular", 48);
-            if (!font) font = TMP_FontAsset.CreateFontAsset("Apple SD Gothic Neo", "Regular", 48);
-            if (!font) throw new InvalidOperationException("A Korean system font is required to generate the repair UI font.");
-            string characters = new string(Enumerable.Range(32, 95).Select(c => (char)c).ToArray()) +
-                "수리할 화분 모아 둔 조각 립한 전체 부족하다 본드가 없다 완료 보유 없음 있음" +
-                "클릭 드래그해서 오른쪽 버튼을 누른 채 회전 취소 맞출 위치 선택 정답 남은 개" +
-                "조립 중 모은 윤곽으로 왼쪽 마우스 ESC 취소 좌우 픽업 테이블 부족 · / …!";
-            if (!font.TryAddCharacters(characters, out string missing))
-                throw new InvalidOperationException("The generated Korean font is missing: " + missing);
-            font.name = "Repair Korean SDF";
-            font.atlasPopulationMode = AtlasPopulationMode.Static;
-            AssetDatabase.CreateAsset(font, path);
-            font.material.name = "Repair Korean SDF Material";
-            AssetDatabase.AddObjectToAsset(font.material, font);
-            foreach (Texture2D atlas in font.atlasTextures)
-            {
-                atlas.name = "Repair Korean SDF Atlas";
-                AssetDatabase.AddObjectToAsset(atlas, font);
-            }
-            EditorUtility.SetDirty(font);
-            return font;
-        }
+        private static TMP_FontAsset EnsureKoreanFont() =>
+            AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(GameUIFontBuilder.TextFontPath) ?? GameUIFontBuilder.Rebuild();
 
         private static void EnsureTextResources()
         {
