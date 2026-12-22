@@ -16,6 +16,8 @@ namespace MomsComing
         public Transform playerRoot;
         [Min(0.1f)] public float interactionDistance = 2.5f;
         public LayerMask interactionMask = ~0;
+        [Tooltip("조준한 위치에 물건을 내려놓을 수 있는 바닥")]
+        [SerializeField] Collider placementFloor;
         public Vector3 holdPosition = new Vector3(0.17f, -0.16f, 0.55f);
         public Vector3 holdEulerAngles = new Vector3(12f, -20f, 8f);
         [Min(0.05f)] public float heldDisplaySize = 0.23f;
@@ -114,19 +116,26 @@ namespace MomsComing
             return ResolveFocus(ray) && InteractWithFocus();
         }
 
-        internal static bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask,
-            Transform held, Bounds bounds, out Vector3 position)
+        static readonly float[] DropDistances = { .9f, .65f, 1.15f };
+
+        protected bool TryGetFloorPosition(Ray ray, Bounds bounds, out Vector3 position)
         {
             position = default;
+            var held = HeldTransform;
             if (!held) return false;
             var forward = Vector3.ProjectOnPlane(ray.direction, Vector3.up).normalized;
             if (forward.sqrMagnitude < .001f)
                 forward = Vector3.ProjectOnPlane(playerRoot ? playerRoot.forward : Vector3.forward, Vector3.up).normalized;
-            float floorLimit = playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
-            foreach (float distance in new[] { .9f, .65f, 1.15f })
+            float floorLimit = placementFloor ? placementFloor.bounds.max.y + .005f :
+                playerRoot ? playerRoot.position.y + .35f : ray.origin.y - .5f;
+            // Prefer the crosshair on the House floor. Looking straight ahead still drops nearby.
+            RaycastHit aim = default;
+            bool aimed = placementFloor && placementFloor.Raycast(ray, out aim, interactionDistance);
+            for (int i = aimed ? -1 : 0; i < DropDistances.Length; i++)
             {
-                var origin = ray.origin + forward * distance;
-                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, mask, QueryTriggerInteraction.Ignore);
+                var origin = i < 0 ? new Vector3(aim.point.x, ray.origin.y, aim.point.z)
+                    : ray.origin + forward * DropDistances[i];
+                var hits = Physics.RaycastAll(origin, Vector3.down, 3f, interactionMask, QueryTriggerInteraction.Ignore);
                 Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
                 foreach (var hit in hits)
                 {
@@ -142,7 +151,7 @@ namespace MomsComing
                         if (!obstacle.transform.IsChildOf(held)) { blocked = true; break; }
                     if (!blocked)
                         foreach (var obstacle in Physics.RaycastAll(ray.origin, center - ray.origin,
-                            Vector3.Distance(ray.origin, center), mask, QueryTriggerInteraction.Ignore))
+                            Vector3.Distance(ray.origin, center), interactionMask, QueryTriggerInteraction.Ignore))
                             if (!obstacle.transform.IsChildOf(held) &&
                                 !(playerRoot && obstacle.transform.IsChildOf(playerRoot))) { blocked = true; break; }
                     if (!blocked) { position = candidate; return true; }

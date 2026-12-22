@@ -80,7 +80,7 @@ namespace MomsComing.CatAI
 
         void LateUpdate()
         {
-            if (!showRadius || !wireMaterial || (capture && capture.IsCaught))
+            if (!showRadius || !wireMaterial || owner.ReactionsSuppressed || (capture && capture.IsCaught))
             {
                 HideWire();
                 return;

@@ -89,12 +89,7 @@ namespace MomsComing.PlanterPrototype
             PlaceAt(surface, slot, new Pose(slot.position, slot.rotation));
         }
 
-        internal bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask, out Vector3 position)
-        {
-            position = default;
-            return IsHeld && FirstPersonInteraction.TryGetFloorPosition(ray, playerRoot, mask,
-                transform, floorBounds, out position);
-        }
+        internal Bounds FloorBounds => floorBounds;
 
         internal bool PlaceOnFloor(Vector3 position)
         {

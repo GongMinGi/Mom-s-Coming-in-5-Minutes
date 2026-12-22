@@ -82,7 +82,7 @@ namespace MomsComing.PlanterPrototype
         protected override bool FocusFallback(Ray ray)
         {
             if (!HeldShard) return false;
-            floorFocused = HeldShard.TryGetFloorPosition(ray, playerRoot, interactionMask, out floorPosition);
+            floorFocused = TryGetFloorPosition(ray, HeldShard.FloorBounds, out floorPosition);
             FocusPrompt = floorFocused ? "[E] 화분 조각 바닥에 놓기" : "바닥에 내려놓을 공간이 필요합니다";
             return floorFocused;
         }

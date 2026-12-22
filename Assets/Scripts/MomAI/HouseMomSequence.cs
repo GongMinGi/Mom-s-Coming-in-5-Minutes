@@ -185,6 +185,9 @@ namespace MomsComing.MomAI
         {
             if (ArrivalStarted) return;
             ArrivalStarted = true;
+            // CatCapture.OnDisable releases a held cat, which would normally start a chase.
+            foreach (var cat in FindObjectsByType<CatAI.CatRoaming>(FindObjectsInactive.Include))
+                if (cat.gameObject.scene == gameObject.scene) cat.SuppressForMomArrival();
             if (kickoff) kickoff.Finish();
             FinalSuspicion = GameplaySuspicionManager.Instance.CaptureForConversation();
             // Aborting restores the repair camera and controls before entrance takes ownership.

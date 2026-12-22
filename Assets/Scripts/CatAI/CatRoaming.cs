@@ -144,6 +144,8 @@ namespace MomsComing.CatAI
         private bool watchingOnPerch;
         private float watchSide;
         private bool escaping;
+        private bool tookOffEscaping;
+        internal bool ReactionsSuppressed => alert && alert.IsSuppressed;
         private bool KeepRunningThroughTurns => escaping && minimumFleeTurnSpeed > 0f;
         private bool RunningJump => escaping && motion && fleeJumpRate > 0f;
         private float escapeTime;
@@ -206,7 +208,7 @@ namespace MomsComing.CatAI
         /// <summary>
         /// 고양이가 잡기 시도에 반응할 수 있는 상태인지 반환하는 프로퍼티
         /// </summary>
-        public bool CanAttemptGrab => isActiveAndEnabled == true && alert != null && alert.HasPlayer == true
+        public bool CanAttemptGrab => isActiveAndEnabled == true && !ReactionsSuppressed && alert != null && alert.HasPlayer == true
             && (IsChaseTarget || (!escaping && !angerPending && state != State.Angry && state != State.Captured
                 && (!restArea || !restArea.ShouldStartle(alert.PlayerPosition))));
 
@@ -302,6 +304,11 @@ namespace MomsComing.CatAI
             }
             transform.SetPositionAndRotation(landing.position, landing.rotation);
             SoundManager.PlayAt(Cue.CatLand, landing.position);
+            if (ReactionsSuppressed)
+            {
+                EnterState(onPerch ? State.Perching : State.PausingOnFloor);
+                return;
+            }
             escapeFromPerch = onPerch;
             treatEffectUntil = 0f;
             if (furWasCollected == true && alert != null)
@@ -360,6 +367,23 @@ namespace MomsComing.CatAI
             BeginMove(State.JumpingDown, landing);
         }
 
+        internal void SuppressForMomArrival()
+        {
+            if (alert) alert.SuppressForArrival();
+            if (pawSteps) pawSteps.Stop();
+            if (!string.IsNullOrEmpty(hissKey)) SoundManager.Instance?.StopSFX(hissKey, gameObject);
+            escaping = false;
+            angerPending = false;
+            climbTarget = null;
+            currentSpeed = 0f;
+            if (state == State.Angry || state == State.Fleeing || state == State.Watching)
+            {
+                bool perched = state == State.Angry ? escapeFromPerch : state == State.Watching && watchingOnPerch;
+                EnterState(perched ? State.Perching : State.PausingOnFloor);
+                escapeFromPerch = false;
+            }
+        }
+
         private void LateUpdate()
         {
             if (restingForKickoff || state == State.Captured)
@@ -367,7 +391,7 @@ namespace MomsComing.CatAI
                 return;
             }
             // 플레이어의 Update 이동이 끝난 뒤 같은 프레임의 실제 속도를 읽음
-            if (alert != null && alert.HasPlayer == true)
+            if (!ReactionsSuppressed && alert != null && alert.HasPlayer == true)
             {
                 alert.Observe(Time.deltaTime, state == State.LyingDown);
                 ReactToAlert();
@@ -383,6 +407,7 @@ namespace MomsComing.CatAI
             if (!inFlight && !IsJumping && Time.deltaTime > 0f &&
                 (transform.position - previous).sqrMagnitude > .01f * Time.deltaTime * Time.deltaTime)
                 SoundLoop.Refresh(ref pawSteps, this, escaping ? Cue.CatRun : Cue.CatWalk, spatial: true);
+            if (ReactionsSuppressed) return;
             if (messImpact) messImpact.CheckTable(previous, transform.position);
             if ((escaping == true || wasEscaping == true) && messImpact != null)
             {
@@ -704,7 +729,12 @@ namespace MomsComing.CatAI
                 modelRoot.localScale = standingScale;
                 modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
             }
-            if (nextState == State.JumpingUp || nextState == State.JumpingDown) landed = false;
+            if (nextState == State.JumpingUp || nextState == State.JumpingDown)
+            {
+                landed = false;
+                // Cancelling flight from the player must not rewind an airborne jump.
+                tookOffEscaping = escaping;
+            }
             if (nextState == State.EatingTreat || (nextState == State.PausingOnFloor && Time.time >= nextMeow))
             {
                 SoundManager.PlayAt(Cue.CatMeow, transform.position);
@@ -1042,6 +1072,7 @@ namespace MomsComing.CatAI
         /// </summary>
         private void StartEscape()
         {
+            if (ReactionsSuppressed) return;
             escaping = true;
             escapeTime = 0f;
             climbTarget = null;
@@ -1402,11 +1433,13 @@ namespace MomsComing.CatAI
         {
             // 반대쪽을 보고 있다면 발을 떼기 전에 먼저 도약 방향으로 몸을 돌림
             Vector3 direction = destination - jumpOrigin;
-            float clipTime = RunningJump ? SmirkMotion.TakeoffTime + stateTime * fleeJumpRate
-                : stateTime * (escaping ? 1.4f : 1f);
+            bool runningTakeoff = tookOffEscaping && motion && fleeJumpRate > 0f;
+            float clipTime = runningTakeoff ? SmirkMotion.TakeoffTime + stateTime * fleeJumpRate
+                : stateTime * (tookOffEscaping ? 1.4f : 1f);
             if (motion && landSideways && state == State.JumpingUp && clipTime > SmirkMotion.TakeoffTime)
                 TurnTowards(Vector3.Cross(Vector3.up, direction), deltaTime);
-            else if (!TurnTowards(direction, deltaTime) && (!escaping || restArea) && !KeepRunningThroughTurns && !RunningJump)
+            else if (!TurnTowards(direction, deltaTime) && (!tookOffEscaping || restArea) &&
+                !(tookOffEscaping && minimumFleeTurnSpeed > 0f) && !runningTakeoff)
             {
                 stateTime = 0f;
                 return false;
@@ -1414,7 +1447,7 @@ namespace MomsComing.CatAI
             if (motion)
             {
                 bool up = state == State.JumpingUp;
-                if (!RunningJump) motion.Jump(up, clipTime);
+                if (!runningTakeoff) motion.Jump(up, clipTime);
                 float flight = Mathf.InverseLerp(SmirkMotion.TakeoffTime, SmirkMotion.ContactTime(up), clipTime);
                 transform.position = JumpPosition(jumpOrigin, destination, flight);
                 if (!landed && flight >= 1f)
@@ -1422,10 +1455,10 @@ namespace MomsComing.CatAI
                     landed = true;
                     SoundManager.PlayAt(Cue.CatLand, transform.position);
                 }
-                return RunningJump ? flight >= 1f : clipTime >= 1.2f;
+                return runningTakeoff ? flight >= 1f : clipTime >= 1.2f;
             }
             float duration = jumpSeconds;
-            if (escaping == true)
+            if (tookOffEscaping)
             {
                 duration *= 0.72f;
             }

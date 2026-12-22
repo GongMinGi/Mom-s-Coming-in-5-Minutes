@@ -478,10 +478,7 @@ namespace Home
             return bounds;
         }
 
-        internal bool TryGetFloorPosition(Ray ray, Transform playerRoot, LayerMask mask, out Vector3 position)
-        {
-            return FirstPersonInteraction.TryGetFloorPosition(ray, playerRoot, mask, Held, heldBounds, out position);
-        }
+        internal Bounds HeldBounds => heldBounds;
 
         internal bool DropAt(Vector3 position)
         {

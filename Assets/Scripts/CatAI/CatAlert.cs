@@ -15,6 +15,14 @@ namespace MomsComing.CatAI
         [SerializeField, Min(0.1f)] private float gainPerMeter = 18f;
         [SerializeField, Min(0.1f)] private float calmPerSecond = 7f;
         [SerializeField] private float currentAlert;
+        internal bool IsSuppressed { get; private set; }
+
+        // Each new House scene creates a fresh cat. The lock lasts through this scene's ending.
+        internal void SuppressForArrival()
+        {
+            IsSuppressed = true;
+            currentAlert = baseline;
+        }
 
         /// <summary>
         /// 연결된 플레이어의 현재 위치를 반환하는 프로퍼티
@@ -51,6 +59,7 @@ namespace MomsComing.CatAI
         /// </summary>
         public void Startle()
         {
+            if (IsSuppressed) return;
             currentAlert = 100f;
         }
 
@@ -59,6 +68,7 @@ namespace MomsComing.CatAI
         /// </summary>
         public void BecomeWaryAfterPluck()
         {
+            if (IsSuppressed) return;
             currentAlert = Mathf.Lerp(baseline, 100f, 0.5f);
         }
 
@@ -75,6 +85,7 @@ namespace MomsComing.CatAI
         /// </summary>
         public void Observe(float deltaTime, bool isResting = false)
         {
+            if (IsSuppressed) return;
             Vector3 toCat = transform.position - PlayerPosition;
             float distanceSquared = toCat.sqrMagnitude;
             bool inRange = distanceSquared <= alertRadius * alertRadius;
