@@ -14,6 +14,10 @@ namespace MomsComing
 
         private AudioSource bgm;
         private AudioSource sfx;
+        private AudioSource ui;
+        private readonly Dictionary<Cue, SoundBank.Entry> effects = new();
+        private readonly List<AudioClip> prepared = new();
+        internal float EffectsLevel => sfx.volume;
         private readonly List<AudioSource> spatialSources = new List<AudioSource>();
         private int nextSource;
         private bool bgmPaused;
@@ -48,6 +52,22 @@ namespace MomsComing
             DontDestroyOnLoad(gameObject);
             bgm = CreateSource("BGM", false);
             sfx = CreateSource("SFX", false);
+            ui = CreateSource("UI", false);
+            ui.ignoreListenerPause = bgm.ignoreListenerPause = true;
+            ApplyVolumes();
+            var bank = Resources.Load<SoundBank>("GameSounds");
+            if (!bank)
+            {
+                Debug.LogError("Missing GameSounds bank.", this);
+                return;
+            }
+            foreach (var original in bank.effects)
+            {
+                var entry = original;
+                entry.clip = entry.Prepare();
+                if (entry.clip != original.clip) prepared.Add(entry.clip);
+                effects.Add(entry.cue, entry);
+            }
         }
 
         private void OnApplicationQuit() => isQuitting = true;
@@ -56,6 +76,7 @@ namespace MomsComing
         {
             if (instance == this)
                 instance = null;
+            foreach (var clip in prepared) Destroy(clip);
         }
 
         private AudioSource CreateSource(string sourceName, bool spatial)
@@ -64,6 +85,7 @@ namespace MomsComing
             source.transform.SetParent(transform, false);
             source.playOnAwake = false;
             source.spatialBlend = spatial ? 1f : 0f;
+            source.minDistance = 1.75f;
             return source;
         }
 
@@ -86,6 +108,29 @@ namespace MomsComing
             bgmPaused = false;
             bgm.clip = clip;
             bgm.Play();
+        }
+
+        internal bool TryGet(Cue cue, out SoundBank.Entry entry) => effects.TryGetValue(cue, out entry);
+
+        public static void Play(Cue cue, float volume = 1f)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.PlaySFX(entry.clip, entry.volume * volume);
+        }
+
+        public static void PlayAt(Cue cue, Vector3 position, float volume = 1f)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.PlaySFXAtPoint(entry.clip, position, entry.volume * volume);
+        }
+
+        public static void PlayUI(Cue cue)
+        {
+            var manager = Instance;
+            if (manager && manager.TryGet(cue, out var entry))
+                manager.ui.PlayOneShot(entry.clip, entry.volume);
         }
 
         public void PauseBGM()
@@ -150,6 +195,12 @@ namespace MomsComing
 
         public void StopAllSFX()
         {
+            ui.Stop();
+            StopGameplaySFX();
+        }
+
+        public void StopGameplaySFX()
+        {
             sfx.Stop();
             foreach (AudioSource source in spatialSources)
                 source.Stop();
@@ -182,8 +233,8 @@ namespace MomsComing
         private void ApplyVolumes()
         {
             float master = IsMuted ? 0f : MasterVolume;
-            bgm.volume = master * BGMVolume;
-            sfx.volume = master * SFXVolume;
+            bgm.volume = master * BGMVolume * .26f;
+            ui.volume = sfx.volume = master * SFXVolume;
             foreach (AudioSource source in spatialSources)
                 source.volume = sfx.volume;
         }

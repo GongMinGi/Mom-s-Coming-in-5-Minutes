@@ -1542,7 +1542,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.MainMenu
   gameScene: House_Polishing
-  music: {fileID: 0}
+  music: {fileID: 8300000, guid: 9f0d35ee7aea7ae418d089fa6aa63614, type: 3}
   startButton: {fileID: 839290331}
   settingsButton: {fileID: 916044280}
   quitButton: {fileID: 926083629}

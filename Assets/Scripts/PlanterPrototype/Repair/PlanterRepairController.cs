@@ -175,6 +175,7 @@ namespace MomsComing.PlanterPrototype
             SubscribeToPlanter();
             activeSurface = surface;
             State = PlanterRepairState.Assembling;
+            SoundManager.Play(Cue.Confirm);
             if (switchMode != null) switchMode(true);
             else player.SetRepairMode(true);
             repairCamera.EnterRepair();
@@ -211,6 +212,7 @@ namespace MomsComing.PlanterPrototype
                 if (glueMinigame.UsedGlue) hasGlue = false;
                 State = PlanterRepairState.Evaluating;
                 bool failed = glueMinigame.Outcome == PlanterGlueOutcome.Failed;
+                if (failed) SoundManager.Play(Cue.Warning);
                 if (failed) glueMinigame.SetResultMessage(glueMinigame.StoppedEarly
                     ? "접착이 부족해 화분이 무너졌다" : "본드가 다 떨어졌다\n접합에 실패했다");
                 yield return new WaitForSecondsRealtime(resultDelay);
@@ -231,6 +233,7 @@ namespace MomsComing.PlanterPrototype
 
         private IEnumerator FailRepair(string message)
         {
+            SoundManager.Play(Cue.Warning);
             view.ShowResult(message);
             yield return new WaitForSecondsRealtime(resultDelay);
             yield return CollapseAndExit();
@@ -239,6 +242,7 @@ namespace MomsComing.PlanterPrototype
         private IEnumerator CollapseAndExit()
         {
             State = PlanterRepairState.Collapsing;
+            SoundManager.Play(Cue.Scatter);
             visual.ClearHighlight();
             // A shard dragged to a screen corner is still on the camera's drag plane.
             foreach (var piece in assembly.Pieces)
@@ -274,6 +278,7 @@ namespace MomsComing.PlanterPrototype
                     if (!shard.ReturnToSurface(activeSurface)) shard.ReleaseFromRepair(Vector3.zero);
                 }
                 view.Show();
+                SoundManager.Play(Cue.Warning);
                 view.ShowResult("수리할 수 없다..");
                 yield return new WaitForSecondsRealtime(resultDelay);
                 ExitRepair();
@@ -283,6 +288,7 @@ namespace MomsComing.PlanterPrototype
 
             hasGlue = false;
             State = PlanterRepairState.Completed;
+            SoundManager.Play(Cue.Success);
             view.Show();
             view.UpdateGlue(hasGlue);
             view.ShowResult("수리 완료!");

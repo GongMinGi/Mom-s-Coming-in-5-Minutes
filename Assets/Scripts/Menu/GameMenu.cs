@@ -38,6 +38,7 @@ namespace MomsComing
         private PlanterRepairController repair;
         private Action confirmed;
         private bool leaving;
+        private bool previousAudioPause;
         private bool wasMoving, wasLocked, wasLooking, wasVisible;
         private CursorLockMode previousLock;
         private float previousTimeScale;
@@ -49,11 +50,17 @@ namespace MomsComing
 
         private void Awake()
         {
+            MenuSound.Bind(resumeButton, null);
+            MenuSound.Bind(settingsButton);
+            MenuSound.Bind(restartButton);
+            MenuSound.Bind(quitButton);
+            MenuSound.Bind(confirmButton);
             resumeButton.onClick.AddListener(Resume);
             settingsButton.onClick.AddListener(OpenSettings);
             restartButton.onClick.AddListener(() => Ask(restartMessage, Restart));
             quitButton.onClick.AddListener(() => Ask(quitMessage, ReturnToMainMenu));
             confirmButton.onClick.AddListener(() => confirmed?.Invoke());
+            MenuSound.Bind(cancelButton, Cue.Cancel);
             cancelButton.onClick.AddListener(CloseConfirm);
             settings.Closed += ShowMenu;
         }
@@ -76,7 +83,7 @@ namespace MomsComing
         private void Update()
         {
             if (leaving || Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame) return;
-            if (confirmPanel.activeSelf) CloseConfirm();
+            if (confirmPanel.activeSelf) { SoundManager.PlayUI(Cue.Cancel); CloseConfirm(); }
             else if (settings.IsOpen) settings.Close();
             else if (IsOpen) Resume();
             else if (!RepairOwnsEscape) Open();
@@ -86,6 +93,9 @@ namespace MomsComing
         {
             if (IsOpen || leaving) return;
             previousTimeScale = Time.timeScale;
+            previousAudioPause = AudioListener.pause;
+            AudioListener.pause = true;
+            SoundManager.PlayUI(Cue.Confirm);
             previousLock = Cursor.lockState;
             wasVisible = Cursor.visible;
             wasMoving = movement && movement.enabled;
@@ -104,6 +114,8 @@ namespace MomsComing
         {
             if (!IsOpen || leaving) return;
             overlay.SetActive(false);
+            AudioListener.pause = previousAudioPause;
+            SoundManager.PlayUI(Cue.Cancel);
             Time.timeScale = previousTimeScale;
             SetGameplayInput(wasMoving, wasLocked, wasLooking);
             // 에디터는 ESC에서 커서 잠금을 먼저 풀기도 하므로 원래 의도한 잠금 상태를 따른다.
@@ -121,7 +133,8 @@ namespace MomsComing
         {
             if (leaving) return;
             leaving = true;
-            SoundManager.Instance.StopAllSFX();
+            if (IsOpen) AudioListener.pause = previousAudioPause;
+            SoundManager.Instance.StopGameplaySFX();
             SceneManager.LoadScene(scene);
         }
 
@@ -164,7 +177,11 @@ namespace MomsComing
         private void OnDestroy()
         {
             // 멈춘 채로 씬을 떠나도 다음 씬은 정상 속도로 시작한다.
-            if (IsOpen) Time.timeScale = 1f;
+            if (IsOpen)
+            {
+                Time.timeScale = 1f;
+                AudioListener.pause = previousAudioPause;
+            }
         }
     }
 }

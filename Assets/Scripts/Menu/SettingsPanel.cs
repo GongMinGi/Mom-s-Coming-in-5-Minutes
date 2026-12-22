@@ -35,6 +35,11 @@ namespace MomsComing
             music.slider.onValueChanged.AddListener(value => { GameSettings.BGMVolume = value; Refresh(); });
             effects.slider.onValueChanged.AddListener(value => { GameSettings.SFXVolume = value; Refresh(); });
             lookSensitivity.slider.onValueChanged.AddListener(value => { GameSettings.LookSensitivity = value; Refresh(); });
+            MenuSound.Bind(closeButton, null);
+            MenuSound.Bind(master.slider);
+            MenuSound.Bind(music.slider);
+            MenuSound.Bind(effects.slider);
+            MenuSound.Bind(lookSensitivity.slider);
             closeButton.onClick.AddListener(Close);
         }
 
@@ -46,6 +51,7 @@ namespace MomsComing
         {
             if (!IsOpen) return;
             gameObject.SetActive(false);
+            SoundManager.PlayUI(Cue.Cancel);
             PlayerPrefs.Save();
             Closed?.Invoke();
         }

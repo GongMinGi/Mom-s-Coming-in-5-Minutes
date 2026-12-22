@@ -20,6 +20,9 @@ namespace MomsComing
 
         private void Awake()
         {
+            MenuSound.Bind(startButton);
+            MenuSound.Bind(settingsButton);
+            MenuSound.Bind(quitButton, Cue.Cancel);
             startButton.onClick.AddListener(StartGame);
             settingsButton.onClick.AddListener(settings.Open);
             quitButton.onClick.AddListener(Quit);

@@ -935,7 +935,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.GameMenu
   mainMenuScene: MainMenu
-  music: {fileID: 0}
+  music: {fileID: 8300000, guid: db403035d52fb7a4aa0974f54a72c990, type: 3}
   overlay: {fileID: 634734934458374011}
   menuPanel: {fileID: 8824679808522423694}
   resumeButton: {fileID: 3720939446513664332}

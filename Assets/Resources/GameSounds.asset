@@ -1,0 +1,189 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b678ed574b1634f4f8d875f4acb4d0cf, type: 3}
+  m_Name: GameSounds
+  m_EditorClassIdentifier: Assembly-CSharp::MomsComing.SoundBank
+  effects:
+  - cue: 0
+    clip: {fileID: 8300000, guid: 3341cf4c8135ab845b45a76860075440, type: 3}
+    volume: 0.78
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 1
+    clip: {fileID: 8300000, guid: bb35f2b66d588c3438c654cafdb6aa21, type: 3}
+    volume: 0.72
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 2
+    clip: {fileID: 8300000, guid: e31f472c95bfa7e4cbf556c05231c176, type: 3}
+    volume: 0.65
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 3
+    clip: {fileID: 8300000, guid: 9bf20533d085286428be084c87a9326d, type: 3}
+    volume: 0.68
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 4
+    clip: {fileID: 8300000, guid: 0374cd7471291c94a9ff7e7e12e70c6a, type: 3}
+    volume: 0.62
+    start: 0
+    duration: 1.9
+    gain: 1
+  - cue: 5
+    clip: {fileID: 8300000, guid: 07590b03e2ea1b440a31062a390f41ac, type: 3}
+    volume: 0.54
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 6
+    clip: {fileID: 8300000, guid: 7b0f684ea2dac7740b7c68cbd3bbb669, type: 3}
+    volume: 0.58
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 7
+    clip: {fileID: 8300000, guid: 6af6d44fa0421d4428565af5b43f5dcf, type: 3}
+    volume: 0.39
+    start: 0.17
+    duration: 0
+    gain: 1
+  - cue: 8
+    clip: {fileID: 8300000, guid: 28706bfbe2ec8b34891f422624e4a1b1, type: 3}
+    volume: 0.62
+    start: 0.2
+    duration: 1.3
+    gain: 1
+  - cue: 9
+    clip: {fileID: 8300000, guid: 96073ca34293bde4eb37ce686acabeed, type: 3}
+    volume: 0.64
+    start: 0.46
+    duration: 1.51
+    gain: 8
+  - cue: 10
+    clip: {fileID: 8300000, guid: 2f38abbf2930c6542be4aa4016b43829, type: 3}
+    volume: 0.45
+    start: 0
+    duration: 1.1
+    gain: 1
+  - cue: 11
+    clip: {fileID: 8300000, guid: 20289c0d761430c4daa083c326c67bb1, type: 3}
+    volume: 0.66
+    start: 0.45
+    duration: 0.74
+    gain: 8
+  - cue: 12
+    clip: {fileID: 8300000, guid: d1823ad538c22e844a057819a52262ef, type: 3}
+    volume: 0.8
+    start: 0.06
+    duration: 0
+    gain: 18
+  - cue: 13
+    clip: {fileID: 8300000, guid: 04f5028a51c9e3e4a8f7dcea133a53dc, type: 3}
+    volume: 0.72
+    start: 0.4
+    duration: 0
+    gain: 15
+  - cue: 14
+    clip: {fileID: 8300000, guid: fbc95aba3e0c04540ab26feca1e10747, type: 3}
+    volume: 0.68
+    start: 0.095
+    duration: 0
+    gain: 1
+  - cue: 15
+    clip: {fileID: 8300000, guid: 35f46e54195b4b649aa032b6ec424971, type: 3}
+    volume: 0.77
+    start: 0.78
+    duration: 1.22
+    gain: 32
+  - cue: 16
+    clip: {fileID: 8300000, guid: be284b25709ba0e4f91518b7cbf4d834, type: 3}
+    volume: 0.92
+    start: 0.15
+    duration: 0
+    gain: 1
+  - cue: 17
+    clip: {fileID: 8300000, guid: cfb37949fa636a74bb546a01abad29a4, type: 3}
+    volume: 0.59
+    start: 0.06
+    duration: 1.15
+    gain: 1
+  - cue: 18
+    clip: {fileID: 8300000, guid: 6c187b6ccf73d1c4484dd689aad906a9, type: 3}
+    volume: 0.94
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 19
+    clip: {fileID: 8300000, guid: a4c4f3809dbbd4a4bbcf7f88977321ff, type: 3}
+    volume: 0.58
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 20
+    clip: {fileID: 8300000, guid: 679324f487ae40c4cba46755369f7722, type: 3}
+    volume: 0.48
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 21
+    clip: {fileID: 8300000, guid: 88631f8a5e915d944870616341e55b34, type: 3}
+    volume: 0.55
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 22
+    clip: {fileID: 8300000, guid: ac37265c9341a30408df42296d0f79fd, type: 3}
+    volume: 0.42
+    start: 0.03
+    duration: 0.26
+    gain: 1
+  - cue: 23
+    clip: {fileID: 8300000, guid: d3f2c468db2324d4482494c2b18b8970, type: 3}
+    volume: 0.73
+    start: 0
+    duration: 0.78
+    gain: 1
+  - cue: 24
+    clip: {fileID: 8300000, guid: 0c2e6c4c11b7fc549a0fbef3918142c2, type: 3}
+    volume: 0.69
+    start: 0
+    duration: 0.75
+    gain: 1
+  - cue: 25
+    clip: {fileID: 8300000, guid: 51b065601f46d9542bfd41354257f75a, type: 3}
+    volume: 0.72
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 26
+    clip: {fileID: 8300000, guid: ec32e466b070ca6498e1c68479bccf73, type: 3}
+    volume: 0.68
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 27
+    clip: {fileID: 8300000, guid: 3713cb8598be2cc43a8b915f24a75259, type: 3}
+    volume: 0.075
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 28
+    clip: {fileID: 8300000, guid: d2feca52c1bce3b4a907466c3a792ac0, type: 3}
+    volume: 0.09
+    start: 0
+    duration: 0.72
+    gain: 1

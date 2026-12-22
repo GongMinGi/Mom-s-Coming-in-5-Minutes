@@ -132,7 +132,9 @@ namespace MomsComing.CatAI
 
         [SerializeField, Min(0.1f)] private float watchSpeed = 0.75f;
         [SerializeField, Min(0f)] private float minimumFleeSeconds = 7f;
-        [SerializeField] private AudioClip hiss;
+        private SoundLoop pawSteps;
+        private bool landed;
+        private float nextMeow;
         [SerializeField] private CatMessImpact messImpact;
 
         private bool angerPending;
@@ -298,6 +300,7 @@ namespace MomsComing.CatAI
                 return;
             }
             transform.SetPositionAndRotation(landing.position, landing.rotation);
+            SoundManager.PlayAt(Cue.CatLand, landing.position);
             escapeFromPerch = onPerch;
             treatEffectUntil = 0f;
             if (furWasCollected == true && alert != null)
@@ -355,7 +358,11 @@ namespace MomsComing.CatAI
             {
                 escapeTime += Time.deltaTime;
             }
+            bool inFlight = IsJumping;
             AdvanceState(Time.deltaTime);
+            if (!inFlight && !IsJumping && Time.deltaTime > 0f &&
+                (transform.position - previous).sqrMagnitude > .01f * Time.deltaTime * Time.deltaTime)
+                SoundLoop.Refresh(ref pawSteps, this, escaping ? Cue.CatRun : Cue.CatWalk, spatial: true);
             if (messImpact) messImpact.CheckTable(previous, transform.position);
             if ((escaping == true || wasEscaping == true) && messImpact != null)
             {
@@ -677,12 +684,15 @@ namespace MomsComing.CatAI
                 modelRoot.localScale = standingScale;
                 modelRoot.SetLocalPositionAndRotation(standingPosition, standingRotation);
             }
-            if (nextState == State.Angry && hiss != null)
+            if (nextState == State.JumpingUp || nextState == State.JumpingDown) landed = false;
+            if (nextState == State.EatingTreat || (nextState == State.PausingOnFloor && Time.time >= nextMeow))
             {
-                SoundManager.Instance.PlaySFXAtPoint(hiss, transform.position, 0.75f);
+                SoundManager.PlayAt(Cue.CatMeow, transform.position);
+                nextMeow = Time.time + 24f;
             }
             if (nextState == State.Angry)
             {
+                SoundManager.PlayAt(Cue.CatHiss, transform.position);
                 treatEffectUntil = 0f;
             }
             if (state == State.LyingDown)
@@ -1367,6 +1377,11 @@ namespace MomsComing.CatAI
                 if (!RunningJump) motion.Jump(up, clipTime);
                 float flight = Mathf.InverseLerp(SmirkMotion.TakeoffTime, SmirkMotion.ContactTime(up), clipTime);
                 transform.position = JumpPosition(jumpOrigin, destination, flight);
+                if (!landed && flight >= 1f)
+                {
+                    landed = true;
+                    SoundManager.PlayAt(Cue.CatLand, transform.position);
+                }
                 return RunningJump ? flight >= 1f : clipTime >= 1.2f;
             }
             float duration = jumpSeconds;
@@ -1376,6 +1391,7 @@ namespace MomsComing.CatAI
             }
             float progress = Mathf.Clamp01(stateTime / duration);
             transform.position = JumpPosition(jumpOrigin, destination, progress);
+            if (progress >= 1f) SoundManager.PlayAt(Cue.CatLand, transform.position);
             return progress >= 1f;
         }
 

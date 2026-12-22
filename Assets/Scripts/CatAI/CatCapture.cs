@@ -164,9 +164,11 @@ namespace MomsComing.CatAI
                         treatPacket.SetLocalPositionAndRotation(new Vector3(0.17f, -0.14f, 0.49f), Quaternion.Euler(-55f, -12f, 0f));
                     }
                     holdingTreat = true;
+                    SoundManager.Play(Cue.Pickup);
                     if (house) house.TakeTreat();
                     break;
                 case Interaction.ReturnTreat:
+                    SoundManager.Play(Cue.Drop);
                     Treat.gameObject.SetActive(false);
                     holdingTreat = false;
                     break;
@@ -262,6 +264,7 @@ namespace MomsComing.CatAI
             }
 
             caught = true;
+            SoundManager.Play(Cue.CatAnnoyed);
             if (house)
             {
                 collectedFur = 0;
@@ -379,6 +382,7 @@ namespace MomsComing.CatAI
         private void BeginReleaseStrike()
         {
             if (motion) motion.Strike();
+            SoundManager.Play(Cue.CatScream);
             striking = true;
             elapsed = 0f;
             Transform view = playerCamera.transform;

@@ -75,10 +75,10 @@ namespace MomsComing.CatAI
             switch (action)
             {
                 case Action.Cat: capture.UseFocused(); break;
-                case Action.Place: SetFur(Fur.Scene); break;
-                case Action.Recover: SetFur(Fur.Hand); break;
+                case Action.Place: SetFur(Fur.Scene); SoundManager.Play(Cue.Drop); break;
+                case Action.Recover: SetFur(Fur.Hand); SoundManager.Play(Cue.Pickup); break;
                 // Discarding fur never calls TryReceive or consumes a household trash slot.
-                case Action.Discard: SetFur(Fur.None); break;
+                case Action.Discard: SetFur(Fur.None); SoundManager.Play(Cue.Drop); break;
                 default: return false;
             }
             action = Action.None;

@@ -173,6 +173,8 @@ namespace MomsComing.PlanterPrototype
                 looseSoil.localScale = new Vector3(0.6f, 0.45f, 0.6f);
             }
             spill.Begin(outlet ? outlet : transform, looseSoil, plantBody ? plantBody.linearVelocity : velocity);
+            SoundManager.PlayAt(Cue.Break, impactPoint);
+            SoundManager.PlayAt(Cue.Scatter, impactPoint);
             Fractured?.Invoke(this);
         }
 

@@ -137,7 +137,11 @@ namespace MomsComing.PlanterPrototype
                     holding = false;
                     paint.BreakStroke();
                 }
+                int previousSecond = Mathf.CeilToInt(RemainingSeconds);
                 RemainingSeconds = Mathf.Max(0f, RemainingSeconds - Time.unscaledDeltaTime);
+                int left = Mathf.CeilToInt(RemainingSeconds);
+                if (left != previousSecond && left <= 3 && paint.Coverage01 < 1f)
+                    SoundManager.Play(left == 0 ? Cue.LongBeep : Cue.ShortBeep);
                 glueView.UpdateProgress(paint.Coverage01, RemainingSeconds / Mathf.Max(.1f, timeLimit), RemainingSeconds);
                 if (RemainingSeconds > 0f && paint.Coverage01 < 1f) yield return null;
             }

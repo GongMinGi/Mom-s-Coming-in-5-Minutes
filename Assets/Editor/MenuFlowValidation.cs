@@ -173,6 +173,19 @@ public static class MenuFlowValidation
         }
     }
 
+    static void CheckAudio(string track)
+    {
+        var sound = SoundManager.Instance;
+        var sources = sound.GetComponentsInChildren<AudioSource>();
+        var music = sources.Single(s => s.name == "BGM");
+        var ui = sources.Single(s => s.name == "UI");
+        var world = sources.Single(s => s.name == "SFX");
+        Require(music.clip && music.clip.name == track && music.loop, "music " + track);
+        Require(ui.ignoreListenerPause && music.ignoreListenerPause && !world.ignoreListenerPause, "audio pause routing");
+        Require(!AudioListener.pause && Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude).Length == 1,
+            "one active listener after scene change");
+    }
+
     static IEnumerator Flow()
     {
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -183,6 +196,11 @@ public static class MenuFlowValidation
 
         // Title
         var title = Find<MainMenu>();
+        CheckAudio("bgm_title");
+        var bank = Resources.Load<SoundBank>("GameSounds");
+        Require(bank && bank.effects.All(e => e.clip && e.volume > 0) &&
+            bank.effects.Select(e => e.cue).Distinct().Count() == Enum.GetValues(typeof(Cue)).Length,
+            "sound bank covers every cue");
         var settings = title.GetComponentInChildren<SettingsPanel>(true);
         Require(EditorBuildSettings.scenes[0].path.EndsWith("/MainMenu.unity"), "title is the first build scene");
         Require(Cursor.lockState == CursorLockMode.None, "title frees the cursor");
@@ -218,6 +236,7 @@ public static class MenuFlowValidation
 
         // Game
         var menu = Find<GameMenu>();
+        CheckAudio("bgm_gameplay");
         var inputs = Find<StarterAssetsInputs>();
         var movement = Find<FirstPersonController>();
         settings = menu.GetComponentInChildren<SettingsPanel>(true);
@@ -225,7 +244,7 @@ public static class MenuFlowValidation
         yield return TurnCheck(movement, inputs);
 
         yield return Press(UnityEngine.InputSystem.Key.Escape);
-        Require(menu.IsOpen && Time.timeScale == 0 && Cursor.lockState == CursorLockMode.None, "Esc opens the menu and pauses");
+        Require(menu.IsOpen && AudioListener.pause && Time.timeScale == 0 && Cursor.lockState == CursorLockMode.None, "Esc opens the menu and pauses");
         Require(!movement.enabled && !inputs.cursorInputForLook, "player input is blocked");
         Quaternion before = movement.transform.rotation;
         InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(5, 5), delta = new Vector2(300, 40) });
@@ -241,7 +260,7 @@ public static class MenuFlowValidation
         yield return Press(UnityEngine.InputSystem.Key.Escape);
         Require(!settings.IsOpen && menu.IsOpen, "Esc steps back from settings to the menu");
         yield return Press(UnityEngine.InputSystem.Key.Escape);
-        Require(!menu.IsOpen && Time.timeScale == 1 && movement.enabled && inputs.cursorLocked && inputs.cursorInputForLook, "Esc resumes");
+        Require(!menu.IsOpen && !AudioListener.pause && Time.timeScale == 1 && movement.enabled && inputs.cursorLocked && inputs.cursorInputForLook, "Esc resumes");
         yield return Press(UnityEngine.InputSystem.Key.Escape);
         yield return Click(menu, "Resume");
         Require(!menu.IsOpen && Time.timeScale == 1 && movement.enabled, "resume button resumes");
@@ -272,6 +291,7 @@ public static class MenuFlowValidation
         while (menu) yield return null;
         yield return 10;
         menu = Find<GameMenu>();
+        CheckAudio("bgm_gameplay");
         Require(SceneManager.GetActiveScene().name == "House_Polishing" && !menu.IsOpen && Time.timeScale == 1, "restart reloads a running game");
         yield return Press(UnityEngine.InputSystem.Key.Escape);
         yield return Click(menu, "Quit");
@@ -279,6 +299,7 @@ public static class MenuFlowValidation
         yield return Click(menu.transform.Find("Overlay/Confirm"), "Confirm");
         yield return WaitForScene("MainMenu");
         title = Find<MainMenu>();
+        CheckAudio("bgm_title");
         Require(Time.timeScale == 1 && Cursor.lockState == CursorLockMode.None, "quit returns to a usable title");
         yield return Click(title, "Start");
         yield return WaitForScene("House_Polishing");
@@ -295,6 +316,9 @@ public static class MenuFlowValidation
         Require(Near(GameSettings.MasterVolume, .5f) && Near(sound.MasterVolume, .5f), "master volume");
         Require(Near(GameSettings.BGMVolume, .5f) && Near(sound.BGMVolume, .5f), "music volume");
         Require(Near(GameSettings.SFXVolume, .5f) && Near(sound.SFXVolume, .5f), "effects volume");
+        var sources = sound.GetComponentsInChildren<AudioSource>();
+        Require(sources.Where(s => s.name == "UI" || s.name == "SFX").All(s =>
+            Near(s.volume, sound.MasterVolume * sound.SFXVolume)), "UI and world effects volume");
         Require(Mathf.Abs(GameSettings.LookSensitivity - 1.55f) < .05f, "look sensitivity " + GameSettings.LookSensitivity);
     }
 

@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using MomsComing;
 #if ENABLE_INPUT_SYSTEM && STARTER_ASSETS_PACKAGES_CHECKED
 using UnityEngine.InputSystem;
 #endif
@@ -154,6 +155,8 @@ namespace StarterAssets
 			}
 		}
 
+		private SoundLoop footsteps;
+
 		private void Move()
 		{
 			// set target speed based on move speed, sprint speed and if sprint is pressed
@@ -203,6 +206,10 @@ namespace StarterAssets
 
 			// move the player
 			_controller.Move(inputDirection.normalized * (_speed * Time.deltaTime) + new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+			float speed = Vector3.ProjectOnPlane(_controller.velocity, Vector3.up).magnitude;
+			if (_controller.isGrounded && speed > .15f)
+				SoundLoop.Refresh(ref footsteps, this, Cue.Barefoot, Mathf.Clamp01(speed / MoveSpeed),
+					Mathf.Clamp(speed / MoveSpeed, .85f, 1.32f));
 		}
 
 		private void JumpAndGravity()

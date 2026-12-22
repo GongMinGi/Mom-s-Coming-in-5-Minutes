@@ -16,6 +16,7 @@ namespace MomsComing.PlanterPrototype
         {
             if (!IsAvailable || !repair || repair.IsActive || repair.HasGlue) return false;
             repair.SetHasGlue(true);
+            SoundManager.Play(Cue.Pickup);
             IsAvailable = false;
             if (pickupCollider) pickupCollider.enabled = false;
             foreach (Renderer part in bottleRenderers) if (part) part.enabled = false;

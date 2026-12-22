@@ -15,7 +15,6 @@ namespace MomsComing.PlanterPrototype
         private static readonly Color Shadow = new Color32(13, 24, 30, 95);
         private readonly Font font;
         private readonly AudioSource sound;
-        private readonly AudioClip bell;
         private GUIStyle label;
         private int lastSecond = -1;
         private string digits;
@@ -28,32 +27,13 @@ namespace MomsComing.PlanterPrototype
             sound = owner.AddComponent<AudioSource>();
             sound.playOnAwake = false;
             sound.spatialBlend = 0f;
-            bell = CreateBell();
         }
 
-        private static AudioClip CreateBell()
+        public void Notify()
         {
-            const int rate = 44100;
-            var samples = new float[rate * 3 / 4];
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float t = i / (float)rate;
-                samples[i] = Note(t, 784f) + Note(t - 0.13f, 1046.5f);
-            }
-            var clip = AudioClip.Create("Message chime", samples.Length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clip;
+            if (SoundManager.Instance.TryGet(Cue.Phone, out var entry))
+                sound.PlayOneShot(entry.clip, entry.volume * SoundManager.Instance.EffectsLevel);
         }
-
-        private static float Note(float t, float frequency)
-        {
-            if (t < 0) return 0;
-            float a = 2f * Mathf.PI * frequency * t;
-            float envelope = Mathf.Min(1f, t * 160f) * Mathf.Exp(-10f * t);
-            return 0.28f * envelope * (Mathf.Sin(a) + 0.18f * Mathf.Sin(a * 2f));
-        }
-
-        public void Notify() => sound.PlayOneShot(bell);
 
         public void StopNotification()
         {
@@ -63,7 +43,6 @@ namespace MomsComing.PlanterPrototype
         public void Dispose()
         {
             if (sound != null) Object.Destroy(sound);
-            Object.Destroy(bell);
             Object.Destroy(font);
         }
 
