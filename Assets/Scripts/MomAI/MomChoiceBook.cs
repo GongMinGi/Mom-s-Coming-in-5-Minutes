@@ -210,13 +210,11 @@ namespace MomsComing.MomAI
         }
 
         /// <summary>버릇없는 대답에 대한 엄마의 즉각 반응. 마지막 한 번 전에는 경고한다.</summary>
-        public static string AttitudeLine(Attitude attitude, int strikes, int limit)
+        public static string AttitudeLine(int strikes, int limit)
         {
             if (strikes >= limit) return "너 지금 엄마한테 무슨 말버릇이야?!";
-            if (strikes == limit - 1) return attitude == Attitude.Abusive
-                ? "너 지금 엄마한테 뭐라고 했어?! 한 번만 더 그래 봐."
-                : "한 번만 더 그렇게 대답해 봐.";
-            return attitude == Attitude.Abusive ? "너 지금 엄마한테 뭐라고 했어?!" : "너 말버릇이 그게 뭐야?";
+            if (strikes == limit - 1) return "한 번만 더 그렇게 대답해 봐.";
+            return "너 말버릇이 그게 뭐야?";
         }
 
         public static string EndingLine(Ending ending, Tone tone, IList<string> wrongdoings)

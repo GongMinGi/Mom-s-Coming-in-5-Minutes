@@ -62,14 +62,16 @@ public static class MomPreparationValidation
             Check(c.Total == 25, "supported trigger");
             Say(c, Witness);
             Finish(c);
-            Check(c.Ending == Ending.Happy && c.Total == 0, "credible story releases opening score");
+            Check(c.Ending == Ending.Happy && c.Total == 0 && c.CutsceneEnding == Ending.Happy,
+                "credible story releases opening score");
         }
 
         var broken = new MomHouseState { furAtPot = true, windowOpen = true };
         var round = Begin(broken);
         Say(round, Wind);
         Finish(round);
-        Check(round.Ending == Ending.HalfCaught && round.Total == 25, "witness still needed");
+        Check(round.Ending == Ending.HalfCaught && round.Total == 25 && round.CutsceneEnding == Ending.Happy,
+            "witness still needed but below the failure threshold");
         round = Begin(broken);
         Say(round, new Claim(Vocab.Cat, Relation.ReactedTo, Vocab.Wind, When.AtBreak, ClaimValue.No), Witness);
         Check(!round.Suspicion.TriggerConfirmed && round.Total == 45, "negative trigger");
@@ -227,13 +229,27 @@ public static class MomPreparationValidation
         round.Arrived();
         Check(round.Total == 30 && round.Current.Issue == IssueId.Glue, "location cannot explain glue");
         Say(round, new Claim(Vocab.Player, Relation.Did, "glue", When.AfterBreak));
-        Check(round.Ending == Ending.Confession, "admitting glue on repaired pot");
+        Check(round.Ending == Ending.Confession && round.Total == 90 && round.CutsceneEnding == Ending.Caught,
+            "confession includes the original break and the glue");
         round = Begin(glued);
-        round.Answer(new Answer("test", Guess) { Attitude = Attitude.Abusive });
-        Check(round.Total == 50 && round.Ending == Ending.None, "first abusive reply");
-        for (int strike = 0; strike < 2; strike++)
+        var abuse = MomAIProtocol.ToAnswer(new MomAIReply { attitude = "abusive",
+            claims = new[] { new MomAIClaim { quote = "invalid" } } }, "test");
+        Check(abuse.Dropped == 0 && abuse.Answer.Attitude == Attitude.Abusive, "abuse never retries a dropped claim");
+        round.Answer(abuse.Answer);
+        Check(round.Total == 100 && round.Ending == Ending.Caught && round.CutsceneEnding == Ending.Caught &&
+            round.Current == null && !round.IsWaitingForVisit, "first abusive reply ends the round");
+        round = Begin(Clean(), 0);
+        round.Answer(new Answer("test", new Claim(Vocab.Player, Relation.Caused, Vocab.Break, When.AtBreak))
+            { Attitude = Attitude.Abusive });
+        Check(!round.Confessed && round.Total == 100 && round.CutsceneEnding == Ending.Caught &&
+            round.Budget.Used == 0, "abuse overrides a confession even during laundry");
+        round = Begin(glued);
+        for (int strike = 0; strike < 3; strike++)
+        {
+            Check(round.Ending == Ending.None, "rudeness gives two warnings");
             round.Answer(new Answer("test", Guess) { Attitude = Attitude.Rude });
-        Check(round.Ending == Ending.Caught && round.Total == 70, "third rude reply");
+        }
+        Check(round.Ending == Ending.Caught && round.Total == 60, "third rude reply");
         var clothes = Clean();
         clothes.laundryStored = 4;
         round = Begin(clothes);
@@ -242,7 +258,8 @@ public static class MomPreparationValidation
         Check(round.PendingVisit == Place.Veranda && round.Budget.Used == 0, "one still held");
         round = Begin(Clean());
         Say(round, new Claim(Vocab.Player, Relation.Caused, Vocab.Break, When.AtBreak));
-        Check(round.Ending == Ending.Confession && round.Budget.Used == 0 &&
+        Check(round.Ending == Ending.Confession && round.Total == 60 && round.CutsceneEnding == Ending.Caught &&
+            round.Budget.Used == 0 &&
             !round.Wrongdoings().Contains("색칠하고"), "laundry confession without invented paint");
         foreach (bool ran in new[] { false, true })
         {

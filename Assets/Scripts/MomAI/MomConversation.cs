@@ -46,6 +46,13 @@ namespace MomsComing.MomAI
         public MomAnswerBudget Budget { get; }
         public Question Current { get; private set; }
         public Ending Ending { get; private set; }
+        // 대화의 결말과 별개로 컷신은 성공과 실패 두 가지뿐이다. 강제 들킴은 점수와 무관하게 실패다.
+        public Ending CutsceneEnding => Ending switch
+        {
+            Ending.None => Ending.None,
+            Ending.Caught => Ending.Caught,
+            _ => Total >= rules.halfCaughtThreshold ? Ending.Caught : Ending.Happy
+        };
         public bool Confessed { get; private set; }
         public IReadOnlyList<string> Log => log;
         public IReadOnlyList<Claim> Claims => claims;
@@ -118,16 +125,25 @@ namespace MomsComing.MomAI
             if (!laundryReply) Spend(q);
             log.Add("나: " + answer.Text);
 
+            // 욕설은 빨래 질문, 고백, 정답을 포함한 모든 대답에 우선한다.
+            if (answer.Attitude == Attitude.Abusive)
+            {
+                Suspicion.AddAttitude(Attitude.Abusive);
+                Say("너 지금 엄마한테 무슨 말을 하는 거야? 됐어, 더 들을 필요도 없어.");
+                End(Ending.Caught);
+                return;
+            }
+
             // 말이 안 되는 변명이면 엄마가 바로 혼낸다. 주장이 없으니 아래 판정에서 회피로 세진다.
             if (!string.IsNullOrEmpty(answer.MissingThing)) Say(MomChoiceBook.MissingThingLine(answer.MissingThing));
             else if (answer.Nonsense) Say("무슨 말도 안 되는 소리야? 엄마를 바보로 알아?");
 
             // 태도는 무엇을 말했는지와 따로 본다. 버릇없게 굴면 바로 한마디 하고 벌점을 준다.
-            if (answer.Attitude != Attitude.Normal)
+            if (answer.Attitude == Attitude.Rude)
             {
                 Suspicion.AddAttitude(answer.Attitude);
                 Warned = true;
-                Say(MomChoiceBook.AttitudeLine(answer.Attitude, Suspicion.RudeStrikes, rules.rudeStrikesToCatch));
+                Say(MomChoiceBook.AttitudeLine(Suspicion.RudeStrikes, rules.rudeStrikesToCatch));
             }
 
             if (Suspicion.RudeStrikes >= rules.rudeStrikesToCatch)

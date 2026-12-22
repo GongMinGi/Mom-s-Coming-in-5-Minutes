@@ -5563,7 +5563,6 @@ MonoBehaviour:
     contradictionPenalty: 35
     repeatEvadePenalty: 10
     rudePenalty: 10
-    abusivePenalty: 20
     rudeStrikesToCatch: 3
     evadeStrikesToCatch: 3
     maxAnswersPerIssue: 3

@@ -265,7 +265,7 @@ namespace MomsComing.MomAI
                 && subtitles.Count == 0 && Time.unscaledTime >= subtitleUntil)
             {
                 endingReported = true;
-                ConversationEnded?.Invoke(conversation.Ending);
+                ConversationEnded?.Invoke(conversation.CutsceneEnding);
             }
         }
 
@@ -421,7 +421,8 @@ namespace MomsComing.MomAI
             draft = status = "";
             failedText = null;
             focusChat = true;
-            RewriteAndPresent(from);
+            if (answer.Attitude == Attitude.Abusive) PresentLines(from);
+            else RewriteAndPresent(from);
         }
 
         private void RewriteAndPresent(int from)

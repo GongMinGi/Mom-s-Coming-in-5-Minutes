@@ -321,15 +321,11 @@ namespace MomsComing.MomAI
 
         IEnumerator ShowEnding(Ending ending)
         {
-            // Keep the two intermediate verdicts and their authored lines distinct.
-            if (ending == Ending.Caught || ending == Ending.Happy)
-            {
-                dialogue.enabled = false;
-                if (ending == Ending.Caught) SoundManager.Play(Cue.FinalScolding);
-                yield return cuts.Play(ending == Ending.Happy ? cuts.happy : cuts.failure, repair.house.viewCamera,
-                    holdLastFrame: menu != null);
-            }
-            else yield return new WaitForSeconds(2.5f);
+            dialogue.enabled = false;
+            bool failed = ending == Ending.Caught;
+            if (failed) SoundManager.Play(Cue.FinalScolding);
+            yield return cuts.Play(failed ? cuts.failure : cuts.happy, repair.house.viewCamera,
+                holdLastFrame: menu != null);
             if (menu) menu.ReturnAfterEnding();
         }
 

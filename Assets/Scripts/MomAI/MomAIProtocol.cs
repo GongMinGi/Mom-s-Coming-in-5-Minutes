@@ -378,6 +378,8 @@ namespace MomsComing.MomAI
             if (reply == null) return result;
             result.Answer.Attitude = reply.attitude == "abusive" ? Attitude.Abusive
                 : reply.attitude == "rude" ? Attitude.Rude : Attitude.Normal;
+            // 욕설 판정으로 끝난 답변은 다른 주장의 인용 오류 때문에 재전송하지 않는다.
+            if (result.Answer.Attitude == Attitude.Abusive) return result;
 
             string compactInput = Compact(playerInput);
             foreach (var c in reply.claims ?? Array.Empty<MomAIClaim>())

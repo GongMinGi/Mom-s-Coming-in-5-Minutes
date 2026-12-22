@@ -14,7 +14,6 @@ namespace MomsComing.MomAI
         public int contradictionPenalty = 35;
         public int repeatEvadePenalty = 10;
         public int rudePenalty = 10;
-        public int abusivePenalty = 20;
         // 이 횟수만큼 버릇없게 대답하면 점수와 상관없이 들킨다.
         public int rudeStrikesToCatch = 3;
         // 한 판에 이 횟수만큼 말을 돌리면(회피) 점수와 상관없이 들킨다.
@@ -190,7 +189,7 @@ namespace MomsComing.MomAI
         {
             if (attitude == Attitude.Normal) return;
             RudeStrikes++;
-            attitudePenalty += attitude == Attitude.Abusive ? rules.abusivePenalty : rules.rudePenalty;
+            attitudePenalty = attitude == Attitude.Abusive ? Limit : attitudePenalty + rules.rudePenalty;
         }
 
         /// <summary>같은 질문에 두 번째 회피부터 벌점을 준다.</summary>

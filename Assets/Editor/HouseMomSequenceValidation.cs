@@ -641,10 +641,17 @@ public static class HouseMomSequenceValidation
     // Inject only the verdict and use production dialogue, camera, pause and title transitions.
     static IEnumerator CheckOutcomes()
     {
-        foreach (var verdict in new[] { Ending.Caught, Ending.Happy })
+        var cases = new[]
         {
-            if (verdict == Ending.Happy)
+            (Ending.Caught, 100, true), (Ending.Happy, 0, false),
+            (Ending.HalfCaught, 30, true), (Ending.HalfCaught, 29, false),
+            (Ending.Confession, 30, true), (Ending.Confession, 29, false)
+        };
+        foreach (var (verdict, score, failed) in cases)
+        {
+            if (verdict != Ending.Caught)
             {
+                while (Object.FindAnyObjectByType<EndingTransition>()) yield return null;
                 Object.FindFirstObjectByType<MainMenu>().StartGame();
                 while (!Object.FindFirstObjectByType<HouseMomSequence>()) yield return null;
                 yield return null;
@@ -665,12 +672,15 @@ public static class HouseMomSequenceValidation
             while (!seq.dialogue.IsKeyPromptVisible) yield return null;
             seq.dialogue.BeginPreviewForTesting();
             if (verdict == Ending.Happy) Time.timeScale = 1;
-            typeof(MomConversation).GetMethod("End", Private).Invoke(seq.dialogue.Conversation, new object[] { verdict });
+            var conversation = seq.dialogue.Conversation;
+            conversation.Suspicion.SetInitialSuspicion(score);
+            Require(conversation.Total == score, "controlled score before the first inspection");
+            typeof(MomConversation).GetMethod("End", Private).Invoke(conversation, new object[] { verdict });
             Field<Queue<string>>(seq.dialogue, "subtitles").Clear();
             SetField(seq.dialogue, "subtitleUntil", 0f);
-            while (!cuts.Playing) yield return null;
-            Require(!seq.dialogue.enabled && cuts.ShotCamera.transform.parent.name == (verdict == Ending.Caught ? "Failure" : "Happy"),
-                verdict + " triggers the matching cut without the chat overlay");
+            while (cuts && !cuts.Playing) yield return null;
+            Require(cuts && !seq.dialogue.enabled && cuts.ShotCamera.transform.parent.name == (failed ? "Failure" : "Happy"),
+                verdict + " at " + score + " plays " + (failed ? "failure" : "happy") + " without the chat overlay");
             menu.Open();
             yield return null;
             float frame = cuts.Frame;
@@ -678,7 +688,7 @@ public static class HouseMomSequenceValidation
             Require(cuts.Frame == frame && AudioListener.pause, "pause holds the ending and its soundtrack");
             menu.Resume();
             var sources = cuts.ShotCamera.transform.parent.GetComponents<AudioSource>();
-            if (verdict == Ending.Happy)
+            if (!failed)
             {
                 Require(cuts.happyMusic && cuts.happyMusic.name == "bgm_happy_ending" &&
                     sources.Length == 2 && sources.Any(s => s.clip.name == "HappyFoley"),
@@ -686,7 +696,7 @@ public static class HouseMomSequenceValidation
                 var music = sources.Single(s => s.clip == cuts.happyMusic);
                 Require(!music.loop && music.pitch == 1 && !music.ignoreListenerPause,
                     "original tempo, one play, follows game pause");
-                foreach (int marker in new[] { 58, 78, 273 })
+                foreach (int marker in verdict == Ending.Happy ? new[] { 58, 78, 273 } : Array.Empty<int>())
                 {
                     while (cuts.Playing && cuts.Frame < marker) yield return null;
                     Require(cuts.Playing, "reached happy frame " + marker);
