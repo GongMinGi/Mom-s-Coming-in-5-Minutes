@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Home;
+using MomsComing.MomAI;
 using MomsComing.PlanterPrototype;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ public static class HouseDrawerValidation
         var pots = house.planters;
         var repair = pots.repair;
         var storage = repair.storage;
+        var openings = UnityEngine.Object.FindAnyObjectByType<HouseOpenings>();
+        MomHouseState Snapshot() => HouseMomStateCapture.Capture(pots, repair, openings, null, Vector3.zero, false, false);
         var held = typeof(HouseRepair).GetField("<Held>k__BackingField", PrivateInstance);
         var carry = typeof(PlanterShardInteractable).GetMethod("Carry", PrivateInstance);
         var drop = typeof(HouseRepair).GetMethod("DropAt", PrivateInstance);
@@ -130,6 +133,10 @@ public static class HouseDrawerValidation
                         pieces[i].Body.isKinematic, "store " + (i + 1) + " in " + drawer.opening.name);
                 }
                 VerifyFit(drawer);
+                bool living = drawer.opening.name.StartsWith("TV") || drawer.opening.name.StartsWith("Books");
+                var open = Snapshot();
+                Require(open.openDrawerShards == (living ? 2 : 0) && !open.OnFloor,
+                    "only open living room storage is visible " + drawer.name);
 
                 Hold(pieces[2]);
                 Require(!drawer.CanStore(pieces[2]) && !drawer.TryStore(pieces[2]),
@@ -146,6 +153,8 @@ public static class HouseDrawerValidation
                 Physics.SyncTransforms();
                 Require(!drawer.IsAccessible && !drawer.TryRetrieve(drawer.access.bounds.center),
                     "closed drawer hides pieces " + drawer.opening.name);
+                var closed = Snapshot();
+                Require(closed.openDrawerShards == 0 && !closed.OnFloor, "closed storage hides pieces from Mom " + drawer.name);
                 house.TryInteract(retrieveRay);
                 Require(!repair.Held && drawer.surface.OccupiedCount == 2,
                     "closed drawer ray cannot take pieces " + drawer.opening.name);

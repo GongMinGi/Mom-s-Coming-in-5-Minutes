@@ -71,6 +71,12 @@ namespace Home
         internal string FloorPrompt => heldPot != null ? "[E] 화분 바닥에 놓기" : "[E] 식물 바닥에 놓기";
         public bool IsHolding(Foliage kind) => heldPlant?.kind == kind || heldPot?.plant?.kind == kind;
 
+        public Vector3? PlantPosition(Foliage kind)
+        {
+            var plant = plants.Find(p => p.kind == kind);
+            return plant?.body ? plant.body.position : (Vector3?)null;
+        }
+
         // Slot zero is the original table position. Positions 1..6 belong to the balcony.
         public BreakablePlanter At(int index) => slots[index].pot?.shell;
         internal Collider LeavesAt(int index) => slots[index].leaves;

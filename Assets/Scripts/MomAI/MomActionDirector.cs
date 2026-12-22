@@ -55,6 +55,8 @@ namespace MomsComing.MomAI
         private Transform hand;
         private Coroutine running;
         private bool suspicionHeard;
+        private bool collectedSofaShard;
+        private bool sawDrawerShards;
 
         private void Suspect()
         {
@@ -75,6 +77,8 @@ namespace MomsComing.MomAI
         public void Setup(House house, Camera view, Vector3 playerFeet)
         {
             this.house = house;
+            collectedSofaShard = false;
+            sawDrawerShards = false;
             walker = GetComponent<MomWalker>();
             AttachAgent();
             this.view = view;
@@ -177,6 +181,7 @@ namespace MomsComing.MomAI
             }
 
             var seen = arrive();
+            if (seen.Contains(Obs.OpenDrawerShards)) sawDrawerShards = true;
             // 새 흔적을 찾으면 잠깐 굳은 얼굴을 한다. 그 뒤 표정은 다음 질문의 의심도가 정한다.
             if (seen.Any(IsEvidence))
             {
@@ -234,7 +239,7 @@ namespace MomsComing.MomAI
             if (place == Place.Sofa && seen.Contains(Obs.ShardsFound) && house.repair && house.repair.underSofa)
             {
                 var shards = house.repair.underSofa.GetStoredShards();
-                if (shards.Count > 0) Carry(shards[0].transform);
+                if (shards.Count > 0 && !collectedSofaShard) Carry(shards[0].transform);
             }
             // 걷은 빨래는 거실 빨래통에 넣는다.
             if (carriedLaundry.Count > 0)
@@ -254,7 +259,8 @@ namespace MomsComing.MomAI
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
         private static bool IsEvidence(Obs obs) =>
-            obs != Obs.SofaClear && obs != Obs.TrashClear && obs != Obs.VacuumRan && obs != Obs.VacuumDocked
+            obs != Obs.SoilInBin && obs != Obs.NoSoilInBin && obs != Obs.SoilInPan
+            && obs != Obs.SofaClear && obs != Obs.TrashClear && obs != Obs.VacuumRan && obs != Obs.VacuumDocked
             && obs != Obs.ColorOkBack && obs != Obs.WindowClosed && obs != Obs.ToyInBasket;
 
         private IEnumerator AskRoutine(IssueId? issue, Tone tone, bool warned)
@@ -390,6 +396,7 @@ namespace MomsComing.MomAI
                 yield return null;
             }
 
+            if (collectedSofaShard) yield break;
             var under = house.repair ? house.repair.underSofa : null;
             var stored = under ? under.GetStoredShards() : null;
             if (stored == null || stored.Count == 0) yield break;
@@ -454,6 +461,7 @@ namespace MomsComing.MomAI
 
         private void Carry(Transform item)
         {
+            collectedSofaShard = true;
             foreach (var body in item.GetComponentsInChildren<Rigidbody>()) body.isKinematic = true;
             foreach (var collider in item.GetComponentsInChildren<Collider>()) collider.enabled = false;
             item.SetParent(hand ? hand : transform, true);
@@ -550,7 +558,7 @@ namespace MomsComing.MomAI
                 case IssueId.ReplantedPot:
                     return Anchor(Place.Veranda);
                 case IssueId.Shards:
-                    return Anchor(Place.Sofa);
+                    return sawDrawerShards ? null : Anchor(Place.Sofa);
                 default:
                     return null;
             }

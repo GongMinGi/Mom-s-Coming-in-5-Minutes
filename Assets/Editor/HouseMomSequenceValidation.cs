@@ -71,6 +71,8 @@ public static class HouseMomSequenceValidation
         if (!Application.isBatchMode && !visual && !(meter && Environment.GetCommandLineArgs().Contains("HouseMomSequenceValidation.RunMeter")))
             throw new InvalidOperationException("Use -batchmode -executeMethod HouseMomSequenceValidation.Run or RunDuringRepair.");
         CheckClock();
+        MomPreparationValidation.Run();
+        Debug.Log("HOUSE_MOM_PREPARATION_PASS");
         SessionState.SetBool(Key + ".CatArrival", false);
         SessionState.SetBool(Key + ".Interactions", false);
         SessionState.SetBool(Key + ".Storage", false);
@@ -246,6 +248,7 @@ public static class HouseMomSequenceValidation
         }
 
         bool reaction = false, message = false, reveal = false, docking = false, phoneCaptured = false;
+        MomHouseState pouring = null;
         float deadline = Time.realtimeSinceStartup + 32f;
         while (clock.Current != PlanterCountdown.Phase.Playing && Time.realtimeSinceStartup < deadline)
         {
@@ -256,6 +259,9 @@ public static class HouseMomSequenceValidation
                 throw new InvalidOperationException("Lost sight of the football before impact.");
             if (!sequence.planters.Hero.IsBroken && clock.Current != PlanterCountdown.Phase.Waiting)
                 throw new InvalidOperationException("The countdown started before the real planter impact.");
+            if (pouring == null && sequence.planters.Hero.spill.IsPouring)
+                pouring = HouseMomStateCapture.Capture(sequence.planters, repair, sequence.openings,
+                    null, Vector3.zero, false, false);
             if (!tap && Field<float>(kick, "elapsed") >= .5f)
             {
                 tap = true;
@@ -311,6 +317,8 @@ public static class HouseMomSequenceValidation
         if (SessionState.GetBool(Key + ".Interactions", false))
         {
             CheckInteractions(sequence);
+            Require(pouring != null && pouring.soilOnFloor && pouring.soilInPan == 0 && pouring.soilInBin == 0,
+                "snapshot during pouring survives later collection and disposal");
             yield break;
         }
         if (SessionState.GetBool(Key + ".Storage", false))
@@ -438,7 +446,7 @@ public static class HouseMomSequenceValidation
             "the editor preview starts the real conversation through the new view");
         Require(CatStaysCalm(kick.cat), "the cat stays calm during Mom's conversation");
         Require(conversation.Suspicion.InitialSuspicion == 37 && conversation.Total >= 37 && conversation.Total >= 0,
-            "the conversation receives the frozen nonnegative suspicion floor");
+            "the conversation receives the initial mood before inspection");
         // With house actions enabled, Mom may inspect a room before asking her first question.
         deadline = Time.realtimeSinceStartup + 60f;
         while (conversation.Current == null && conversation.Ending == Ending.None && Time.realtimeSinceStartup < deadline)
@@ -539,7 +547,8 @@ public static class HouseMomSequenceValidation
         Shot("MeterFall");
         yield return null;
         yield return null;
-        model.SetInitialSuspicion(int.MaxValue);
+        // After inspection the opening mood no longer acts as a floor.
+        for (int i = 0; i < 3; ++i) model.AddContradiction(IssueId.Pot, "Meter limit " + i, true);
         until = Time.unscaledTime + 1.6f;
         while (Time.unscaledTime < until) yield return null;
         CheckState(0);
@@ -675,6 +684,61 @@ public static class HouseMomSequenceValidation
         }
     }
 
+    // Test the production fallback without sending a network request. An empty key fails
+    // locally in MomAIClient before a request is allocated.
+    static void CheckChoiceMode(bool afterFailure)
+    {
+        var root = new GameObject("Choice fallback check");
+        var view = root.AddComponent<MomCinematicDialogueView>();
+        var update = typeof(MomCinematicDialogueView).GetMethod("Update", Private);
+        try
+        {
+            view.Configure(new MomHouseState(), 60);
+            view.BeginConversation();
+            Require(view.IsKeyPromptVisible && !view.IsLoading, "startup offers offline play");
+            typeof(MomCinematicDialogueView).GetMethod("LoadAI", Private).Invoke(view, null);
+            Require(view.IsKeyPromptVisible && !string.IsNullOrEmpty(Field<string>(view, "keyError")) &&
+                !view.IsLoading, "invalid key leaves offline play available");
+            Question original = null;
+            int spent = 0;
+            if (afterFailure)
+            {
+                view.BeginPreviewForTesting();
+                SetField(view, "previewWithoutNetwork", false);
+                Require(string.IsNullOrEmpty(Field<string>(view, "apiKey")), "test uses an empty key");
+                var lines = Field<Queue<string>>(view, "subtitles");
+                lines.Clear();
+                var accepted = view.Conversation.Current.Choices.First(a => a.Claims.Any(c => c.Object == Vocab.Sweep));
+                typeof(MomCinematicDialogueView).GetMethod("ApplyAnswer", Private).Invoke(view, new object[] { accepted });
+                original = view.Conversation.Current;
+                spent = view.Conversation.Budget.Used;
+                Require(spent == 1 && lines.Contains(original.Line) && Field<string>(view, "failedText") == null,
+                    "rewrite failure preserves the scripted question and accepted answer");
+                lines.Clear();
+                typeof(MomCinematicDialogueView).GetMethod("SendToAI", Private).Invoke(view, new object[] { "실패 테스트" });
+                SetField(view, "retry", true);
+                update.Invoke(view, null);
+                Require(Field<string>(view, "failedText") == "실패 테스트" && view.Conversation.Budget.Used == spent,
+                    "failed answer kept for retry without spending a turn");
+            }
+            SetField(view, "requestChoices", true);
+            update.Invoke(view, null);
+            var round = view.Conversation;
+            Require(view.UsingChoices && !view.IsKeyPromptVisible && !view.IsLoading &&
+                round.Budget.Used == spent && (original == null || original == round.Current), "switch preserves question");
+            Field<Queue<string>>(view, "subtitles").Clear();
+            SetField(view, "pendingChoice", round.Current.Choices.Last());
+            update.Invoke(view, null);
+            Require(round.Ending == Ending.Confession && round.Budget.Used == spent + 1 && !view.IsLoading,
+                "one choice completes the round without a network call");
+        }
+        finally
+        {
+            root.SetActive(false);
+            Object.Destroy(root);
+        }
+    }
+
     // Use the actual House floor, opening debris, receivers and E-key targeting path.
     static void CheckInteractions(HouseMomSequence sequence)
     {
@@ -713,16 +777,22 @@ public static class HouseMomSequenceValidation
             throw new InvalidOperationException("No interaction ray for " + prompt + " (last: " + house.FocusPrompt + ")");
         }
 
+        Require(Snapshot().floorShards == 9 && Snapshot().laundryExpected == 5, "all opening fragments and clothes counted");
         Require(spill.CanCollect && Snapshot().soilOnFloor && pan.Count == 0 && bin.Count == 0, "opening spill");
         AimAt(new[] { Field<BoxCollider>(house, "broom") }, "쓰레받이와 빗자루 들기");
         AimAt(GameObject.Find("Dustpan return").GetComponents<Collider>(), "쓰레받이 반납");
         AimAt(pan.GetComponents<Collider>(), "쓰레받이와 빗자루 들기");
         AimAt(spill.GetComponentsInChildren<Collider>(), "흙 담기");
-        Require(pan.Count == 1 && !spill.CanCollect && !Snapshot().soilOnFloor &&
+        Require(Snapshot().soilInPan == 1 && Snapshot().soilInBin == 0 && pan.Count == 1 && !spill.CanCollect && !Snapshot().soilOnFloor &&
             meter.CurrentSuspicion == before, "swept one spill, reward deferred until disposal");
         var load = pan.GetItemId(0);
+        AimAt(GameObject.Find("Dustpan return").GetComponents<Collider>(), "쓰레받이 반납");
+        var returned = Snapshot();
+        Require(!house.HoldingDustpan && returned.soilInPan == 1 && !returned.soilOnFloor && returned.soilInBin == 0 &&
+            meter.CurrentSuspicion == before, "returning the loaded pan leaves the floor clean without disposal credit");
+        AimAt(pan.GetComponents<Collider>(), "쓰레받이와 빗자루 들기");
         AimAt(bin.GetComponentsInChildren<Collider>(), "쓰레기통에 비우기");
-        Require(pan.Count == 0 && bin.Count == 1 && bin.GetItemId(0) == load && !pan.CanTransferTo(bin) &&
+        Require(Snapshot().soilInPan == 0 && Snapshot().soilInBin == 1 && pan.Count == 0 && bin.Count == 1 && bin.GetItemId(0) == load && !pan.CanTransferTo(bin) &&
             meter.CurrentSuspicion == before - 2, "soil transferred and credited once");
         AimAt(GameObject.Find("Dustpan return").GetComponents<Collider>(), "쓰레받이 반납");
 
@@ -766,9 +836,10 @@ public static class HouseMomSequenceValidation
         Require(floor.Raycast(drop, out var hit, house.interactionDistance) && !repair.Held &&
             Vector3.Distance(piece.GetComponent<Renderer>().bounds.center, hit.point) < .09f, "shard lands at crosshair");
         AimAt(piece.GetComponents<Collider>(), "화분 조각 줍기");
-        Require(repair.Held == piece, "same shard recovered");
+        Require(repair.Held == piece && Snapshot().heldShards == 1, "same shard recovered");
         AimAt(new[] { repair.tabletop }, "화분 조각 놓기");
-        Require(repair.surface.OccupiedCount == 1, "table still takes precedence");
+        Require(repair.surface.OccupiedCount == 1 && Snapshot().tableShards == 1 && Snapshot().floorShards == 8,
+            "table and remaining floor shards recorded independently");
 
         int index = Enumerable.Range(1, 6).Single(i => pots.At(i) == pots.OriginalBalconyPileaPot);
         var pot = pots.At(index);
@@ -785,6 +856,29 @@ public static class HouseMomSequenceValidation
         AimAt(new[] { pot.intactCollider }, "화분 들기");
         Use(new Ray(pots.balcony[index - 1].position + Vector3.up, Vector3.down), "화분 놓기");
         Require(pots.At(index) == pot && pot.plantBody == plant && !pots.Held, "original shelf and plant restored");
+        var vacuum = Object.FindAnyObjectByType<RobotVacuumDrive>();
+        Require(vacuum && !vacuum.enabled && !vacuum.RanThisRound, "vacuum starts idle");
+        AimAt(vacuum.GetComponents<Collider>(), "로봇청소기 켜기");
+        Require(vacuum.enabled && vacuum.RanThisRound, "player started vacuum");
+        AimAt(vacuum.GetComponents<Collider>(), "로봇청소기 멈추기");
+        Require(!vacuum.enabled && vacuum.RanThisRound, "stopping preserves use history");
+        var basket = Object.FindObjectsByType<ItemReceiver>()
+            .Single(r => r.Kind == ReceiverKind.LaundryBasket && r.Catalog == pan.Catalog);
+        var hangers = house.hangers.Select(h => Field<BoxCollider>(h, "target")).ToArray();
+        for (int i = 0; i < 5; ++i)
+        {
+            AimAt(hangers, "빨래 걷기");
+            if (i == 4)
+            {
+                var held = Snapshot();
+                Require(!held.laundryHanging && held.laundryStored == 4 && !held.LaundryComplete,
+                    "the last garment in hand does not count as stored");
+            }
+            AimAt(basket.GetComponentsInChildren<Collider>(), "빨래통에 넣기");
+        }
+        Require(Snapshot().LaundryComplete && Snapshot().laundryStored == 5, "all five original garments stored");
+        CheckChoiceMode(false);
+        CheckChoiceMode(true);
     }
 
     static IEnumerator CheckPhysics(HouseMomSequence sequence)

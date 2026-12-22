@@ -57,6 +57,10 @@ namespace MomsComing.MomAI
         private bool submitKey;
         private bool changeKey;
         private bool retry;
+        private bool choiceMode, requestChoices;
+        private int choicePage;
+        private Answer pendingChoice;
+        public bool UsingChoices => choiceMode;
         private string pendingText;
         private bool focusChat;
         private bool focusKey;
@@ -107,7 +111,7 @@ namespace MomsComing.MomAI
         /// <summary>Ask for a runtime-only key. No key is serialized, saved, or written to the log.</summary>
         public void ShowApiKeyPrompt()
         {
-            if (apiReady) return;
+            if (apiReady || choiceMode || keyPrompt) return;
             keyPrompt = true;
             focusKey = true;
             Cursor.lockState = CursorLockMode.None;
@@ -119,7 +123,7 @@ namespace MomsComing.MomAI
         {
             if (active || beginRequested) return;
             beginRequested = true;
-            if (apiReady) StartConversation();
+            if (apiReady || choiceMode) StartConversation();
             else ShowApiKeyPrompt();
         }
 
@@ -131,7 +135,7 @@ namespace MomsComing.MomAI
         }
 
 #if UNITY_EDITOR
-        /// <summary>Editor smoke-test seam. The production entry point always requires a loaded AI.</summary>
+        /// <summary>Editor smoke-test seam. Allows typed scripted answers during editor validation.</summary>
         public void BeginPreviewForTesting()
         {
             if (active) return;
@@ -205,6 +209,11 @@ namespace MomsComing.MomAI
                 }
             }
 #endif
+            if (requestChoices && !client.Busy)
+            {
+                requestChoices = false;
+                UseChoices();
+            }
             if (changeKey)
             {
                 changeKey = false;
@@ -231,6 +240,12 @@ namespace MomsComing.MomAI
 
             DirectMom();
 
+            if (pendingChoice != null && CanChoose)
+            {
+                var selected = pendingChoice;
+                pendingChoice = null;
+                if (conversation.Current.Choices.Contains(selected)) ApplyAnswer(selected);
+            }
             if (retry && !client.Busy && CanSend)
             {
                 retry = false;
@@ -252,9 +267,24 @@ namespace MomsComing.MomAI
             }
         }
 
-        private bool CanType => active && apiReady && !keyPrompt && conversation != null
+        private void UseChoices()
+        {
+            // Preserve the exact unanswered question, its visits and its budget.
+            choiceMode = true;
+            choicePage = 0;
+            apiReady = keyPrompt = retry = submitKey = changeKey = false;
+            apiKey = keyDraft = draft = status = keyError = "";
+            pendingText = failedText = null;
+            RestoreImeMode();
+            if (beginRequested && !active) StartConversation();
+        }
+
+        private bool CanRespond => active && !keyPrompt && conversation != null
             && conversation.Current != null && conversation.Ending == Ending.None && !conversation.IsWaitingForVisit;
-        private bool CanSend => CanType && !client.Busy && subtitles.Count == 0 && (director == null || !director.Busy);
+        private bool CanType => !choiceMode && apiReady && CanRespond;
+        private bool Ready => !client.Busy && subtitles.Count == 0 && (director == null || !director.Busy);
+        private bool CanSend => CanType && Ready;
+        private bool CanChoose => choiceMode && CanRespond && Ready;
 
         /// <summary>판정이 정한 엄마 행동을 캐릭터에게 맡긴다. 한 번에 하나씩, 앞선 대사가 다 나온 뒤에 움직인다.</summary>
         private void DirectMom()
@@ -354,8 +384,18 @@ namespace MomsComing.MomAI
                 {
                     if (sentGeneration != generation || conversation != conv || conv.Current != question) return;
                     var reply = Parse<MomAIReply>(json);
-                    if (reply == null) { Fail("응답 형식 오류"); return; }
-                    ApplyAnswer(MomAIProtocol.ToAnswer(reply, text).Answer);
+                    if (reply?.claims == null || (reply.attitude != "normal" && reply.attitude != "rude" && reply.attitude != "abusive"))
+                    {
+                        Fail("응답 형식 오류");
+                        return;
+                    }
+                    var parsed = MomAIProtocol.ToAnswer(reply, text);
+                    if (parsed.Dropped > 0 && parsed.Answer.Claims.Count == 0 && !reply.offTopic && !parsed.Answer.Nonsense)
+                    {
+                        Fail("답변을 확인하지 못했어요.");
+                        return;
+                    }
+                    ApplyAnswer(parsed.Answer);
                 },
                 reason =>
                 {
@@ -374,6 +414,7 @@ namespace MomsComing.MomAI
         private void ApplyAnswer(Answer answer)
         {
             int from = conversation.Log.Count;
+            choicePage = 0;
             conversation.Answer(answer);
             draft = status = "";
             failedText = null;
@@ -383,6 +424,7 @@ namespace MomsComing.MomAI
 
         private void RewriteAndPresent(int from)
         {
+            if (choiceMode) { PresentLines(from); return; }
 #if UNITY_EDITOR
             if (previewWithoutNetwork) { PresentLines(from); return; }
 #endif
@@ -463,7 +505,7 @@ namespace MomsComing.MomAI
 
             // Take ownership before a native text control can alter the IME mode on focus.
             if (Event.current.type == EventType.Repaint) UpdateImeForFocus();
-            if (active || arrivalPresentation) DrawCinematic(width, height);
+            if (active || (arrivalPresentation && !keyPrompt)) DrawCinematic(width, height);
             if (keyPrompt) DrawKeyPrompt(width, height);
             if (Event.current.type == EventType.Repaint) UpdateImeForFocus();
 
@@ -481,7 +523,8 @@ namespace MomsComing.MomAI
             float left = Mathf.Max(48, (width - 1472) * 0.5f);
             float barWidth = width - left * 2;
             float barY = height - 126;
-            float subtitleBottom = active ? barY - 44 : height - 60;
+            bool showChoices = CanChoose;
+            float subtitleBottom = showChoices ? height - 306 : active ? barY - 44 : height - 60;
             if (!string.IsNullOrEmpty(subtitle))
             {
                 // 대화 중의 자막은 모두 엄마 말이고, [ ]로 감싼 도착 자막은 소리 설명이다.
@@ -494,16 +537,22 @@ namespace MomsComing.MomAI
             if (!keyPrompt && Event.current.type == EventType.Repaint)
                 suspicionBar.Draw(width - 36f, 68f);
 
+            if (showChoices)
+            {
+                DrawChoices(left, height - 286f, barWidth);
+                return;
+            }
             string hint = conversation.Ending != Ending.None ? EndingName(conversation.Ending)
                 : conversation.IsWaitingForVisit ? "엄마가 확인하러 가고 있어요…"
                 : status;
             if (!string.IsNullOrEmpty(hint))
             {
-                var hintRect = new Rect(left + 18, barY - 36, barWidth - (failedText == null ? 36 : 340), 32);
+                var hintRect = new Rect(left + 18, barY - 36, barWidth - (failedText == null ? 36 : 510), 32);
                 GameUI.Label(new Rect(hintRect.x + 1.5f, hintRect.y + 1.5f, hintRect.width, hintRect.height), hint, 24, Ink, TextAnchor.MiddleLeft);
                 GameUI.Label(hintRect, hint, 24, conversation.Ending == Ending.None ? Paper : Amber, TextAnchor.MiddleLeft);
             }
 
+            if (choiceMode) return;
             var bar = new Rect(left, barY, barWidth, 84);
             GameUI.Panel(bar, 30, 4, new Color(GameUI.Plum.r, GameUI.Plum.g, GameUI.Plum.b, .94f),
                 CanType ? Amber : GameUI.Faded(Amber));
@@ -538,6 +587,8 @@ namespace MomsComing.MomAI
 
             if (failedText != null && !keyPrompt)
             {
+                if (GameUI.Button(new Rect(bar.xMax - 478, barY - 44, 158, 38), "선택지로 계속", 22, CanSend, 19))
+                    requestChoices = true;
                 var retryRect = new Rect(bar.xMax - 312, barY - 44, 146, 38);
                 var keyRect = new Rect(bar.xMax - 158, barY - 44, 146, 38);
                 if (GameUI.Button(retryRect, "다시 보내기", 22, CanSend, 19)) retry = true;
@@ -545,6 +596,31 @@ namespace MomsComing.MomAI
             }
         }
 
+
+        private void DrawChoices(float x, float y, float width)
+        {
+            var answers = conversation.Current.Choices;
+            const int pageSize = 4;
+            int pages = Mathf.Max(1, (answers.Count + pageSize - 1) / pageSize);
+            choicePage = Mathf.Clamp(choicePage, 0, pages - 1);
+            GameUI.Panel(new Rect(x, y, width, 246), 30, 4);
+            GameUI.Label(new Rect(x + 20, y + 10, width - 40, 48),
+                pages > 1 ? $"대답 고르기   {choicePage + 1} / {pages}" : "대답 고르기", 28, Paper);
+            if (pages > 1)
+            {
+                if (GameUI.Button(new Rect(x + 24, y + 12, 120, 44), "이전", 25, choicePage > 0, 20)) choicePage--;
+                if (GameUI.Button(new Rect(x + width - 144, y + 12, 120, 44), "다음", 25, choicePage + 1 < pages, 20)) choicePage++;
+            }
+            float w = (width - 64) * .5f;
+            for (int slot = 0; slot < pageSize; slot++)
+            {
+                int index = choicePage * pageSize + slot;
+                if (index >= answers.Count) break;
+                var rect = new Rect(x + 24 + (slot % 2) * (w + 16), y + 70 + (slot / 2) * 82, w, 72);
+                var answer = answers[index];
+                if (GameUI.Button(rect, answer.Text, 23, pendingChoice == null, 22)) pendingChoice = answer;
+            }
+        }
 
         internal static string ToneName(Tone tone) => tone switch
         {
@@ -684,9 +760,11 @@ namespace MomsComing.MomAI
             string message = client.Busy ? "AI를 준비하고 있어요…" : keyError;
             GameUI.Label(new Rect(card.x + 50, card.y + 252, card.width - 100, 64), message, 24,
                 keyError.Length == 0 ? Amber : GameUI.Coral, TextAnchor.MiddleCenter, true);
-            var connect = new Rect((width - 300) * .5f, card.y + 326, 300, 78);
+            var connect = new Rect(card.x + 360, card.y + 326, 290, 78);
+            if (GameUI.Button(new Rect(card.x + 50, card.y + 326, 290, 78), "선택지로 진행", 32, !client.Busy, 34))
+                requestChoices = true;
             bool canConnect = !client.Busy && !string.IsNullOrWhiteSpace(keyDraft);
-            if ((GameUI.Button(connect, client.Busy ? "연결 중…" : "연결하기", 42, canConnect, 34) || enter) && canConnect)
+            if ((GameUI.Button(connect, client.Busy ? "연결 중…" : "연결하기", 32, canConnect, 34) || enter) && canConnect)
                 submitKey = true;
             if (focusKey && !client.Busy && Event.current.type == EventType.Repaint)
             {

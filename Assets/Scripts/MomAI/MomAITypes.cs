@@ -16,7 +16,9 @@ namespace MomsComing.MomAI
         PotBroken, PotMissing, MonsteraFloor, FurAtPot, Soil, PlantOff,
         Glue, ColorOff, PaintBack, ColorOkBack,
         VerandaEmpty, SoilPotPlanted, PileaFound, ShardsFound, ShardsWorkbench, SofaClear, TrashClear, ShardsByVacuum,
-        VacuumNearPot, VacuumDocked, VacuumRan, VacuumNeverRan, WindowOpen, WindowClosed, RoomChilly, ToyNearPot, ToyInBasket
+        VacuumNearPot, VacuumDocked, VacuumRan, VacuumNeverRan, WindowOpen, WindowClosed, RoomChilly, ToyNearPot, ToyInBasket,
+        EmptyPot, ShardsHeld, SoilVeranda, SoilInPan, SoilInBin, NoSoilInBin, MonsteraHeld, VerandaShards,
+        OpenDrawerShards
     }
 
     /// <summary>엄마가 보거나 뒤질 수 있는 자리</summary>
@@ -153,6 +155,10 @@ namespace MomsComing.MomAI
         public const string Bird = "bird";
         public const string Wind = "wind";
         public const string CloseWindow = "close_window";
+        public const string Sweep = "sweep";
+        public const string BinSoil = "bin_soil";
+        public const string Soil = "soil";
+        public const string LivingRoom = "living_room";
         public const string TakeLaundry = "take_laundry";
         public const string CatToy = "cat_toy";
     }

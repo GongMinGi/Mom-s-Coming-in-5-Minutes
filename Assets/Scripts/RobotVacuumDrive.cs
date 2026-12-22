@@ -75,6 +75,20 @@ namespace Home
             Pair("Sweeper", Vector3.up, out leftBrush, out rightBrush);
         }
 
+        public bool RanThisRound { get; private set; }
+
+        public void ResetUsage()
+        {
+            enabled = false;
+            RanThisRound = false;
+        }
+
+        public void ToggleByPlayer()
+        {
+            enabled = !enabled;
+            if (enabled) RanThisRound = true;
+        }
+
         void OnEnable()
         {
             lastPosition = transform.position;

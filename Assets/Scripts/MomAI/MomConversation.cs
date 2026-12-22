@@ -118,15 +118,6 @@ namespace MomsComing.MomAI
             if (!laundryReply) Spend(q);
             log.Add("나: " + answer.Text);
 
-            // 욕설은 일반 주장 판정보다 우선하여 즉시 배드 엔딩으로 처리한다.
-            if (answer.Attitude == Attitude.Abusive)
-            {
-                Suspicion.AddAttitude(Attitude.Abusive);
-                Say("너 지금 엄마한테 무슨 말을 하는 거야? 됐어, 더 들을 필요도 없어.");
-                End(Ending.Caught);
-                return;
-            }
-
             // 말이 안 되는 변명이면 엄마가 바로 혼낸다. 주장이 없으니 아래 판정에서 회피로 세진다.
             if (!string.IsNullOrEmpty(answer.MissingThing)) Say(MomChoiceBook.MissingThingLine(answer.MissingThing));
             else if (answer.Nonsense) Say("무슨 말도 안 되는 소리야? 엄마를 바보로 알아?");
@@ -139,8 +130,21 @@ namespace MomsComing.MomAI
                 Say(MomChoiceBook.AttitudeLine(answer.Attitude, Suspicion.RudeStrikes, rules.rudeStrikesToCatch));
             }
 
+            if (Suspicion.RudeStrikes >= rules.rudeStrikesToCatch)
+            {
+                Advance();
+                return;
+            }
+            if (answer.Claims.Any(c => c != null && IsConfession(c, q.Issue)))
+            {
+                LastVerdict = Verdict.Confession;
+                Confess();
+                return;
+            }
             if (laundryReply)
             {
+                foreach (var claim in answer.Claims)
+                    if (claim != null) JudgeSoil(claim, IssueId.Pot);
                 ReplyToLaundry(answer);
                 Advance();
                 return;
@@ -151,11 +155,6 @@ namespace MomsComing.MomAI
             {
                 Warned = true;
                 Say("한 번만 더 말 돌려 봐.");
-            }
-            if (LastVerdict == Verdict.Confession)
-            {
-                Confess();
-                return;
             }
             Advance();
         }
@@ -184,8 +183,6 @@ namespace MomsComing.MomAI
             var said = answer.Claims.Where(c => c != null).Select(c => c.Clone(answer.Text)).ToList();
             currentSaid = said;
 
-            if (said.Any(IsConfession)) return Verdict.Confession;
-
             Contradiction asked = q.ContradictionId >= 0 ? Suspicion.Contradictions[q.ContradictionId] : null;
             IssueId issue = asked?.Issue ?? q.Issue.Value;
 
@@ -196,17 +193,17 @@ namespace MomsComing.MomAI
                 return Mark(issue, Verdict.Evade, false);
             }
 
-            // 진술 두 개의 모순을 짚은 질문: 앞서 한 말과 부딪히지 않는 말로 고치면 취소한다.
+            // 같은 사실에 대해 앞선 진술로 정정한 경우에만 말 바꾸기 벌점을 취소한다.
             if (asked != null && !asked.FromObservation)
             {
                 bool stillConflicts = said.Any(c => Conflicts(c, asked.Earlier));
-                if (!stillConflicts)
+                if (!stillConflicts && said.Any(c => c.IsAsserted && c.Key == asked.Earlier.Key
+                    && c.Value == asked.Earlier.Value))
                 {
-                    claims.Remove(asked.Later);
+                    claims.RemoveAll(c => Conflicts(c, asked.Earlier));
                     Suspicion.Cancel(asked);
-                    Record(said);
                     Say("그래, 그런 뜻이었구나.");
-                    return Mark(issue, Verdict.Resolve, false);
+                    asked = null;
                 }
             }
 
@@ -237,6 +234,9 @@ namespace MomsComing.MomAI
                 }
             }
 
+            var soilVerdict = JudgeSoil(claim, issue);
+            if (soilVerdict.HasValue) return soilVerdict.Value;
+
             // "내가 창문 닫았어": 방이 서늘하면 닫힌 창문 이야기를 납득한다. 서늘하지 않으면 믿지 않는다.
             if (IsCloseWindow(claim))
             {
@@ -249,7 +249,9 @@ namespace MomsComing.MomAI
             }
 
             // 고양이가 흥분한 계기: 거실 흔적과 맞아야 인정한다.
-            if (claim.Subject == Vocab.Cat && claim.Relation == Relation.ReactedTo && claim.IsAsserted)
+            if (claim.Subject == Vocab.Cat && claim.Relation == Relation.ReactedTo && claim.IsAsserted
+                && claim.Value == ClaimValue.Yes && Suspicion.Has(Obs.PotBroken)
+                && (claim.When == When.AtBreak || claim.When == When.Unknown || claim.When == When.WhileMomOut))
                 return JudgeTrigger(claim, asked);
 
             // 사고 직후 목격: 털과 계기가 모두 확인됐을 때만 고양이 탓이 풀린다.
@@ -265,7 +267,8 @@ namespace MomsComing.MomAI
             }
 
             // "뒤쪽도 봐 봐": 화분을 돌려 뒷면을 본다. 이동이 아니므로 추가 방문을 쓰지 않는다.
-            if (claim.Object == Vocab.Normal && claim.Relation == Relation.LookedLike && issue == IssueId.Color)
+            if (claim.Subject == Vocab.Pot && claim.Object == Vocab.Normal && claim.Relation == Relation.LookedLike
+                && claim.IsAsserted && claim.Value == ClaimValue.Yes && claim.When == When.Now && issue == IssueId.Color)
             {
                 if (checkedPlaces.Add(Place.PotBack))
                     checks.Enqueue(new Check { Place = Place.PotBack, Issue = IssueId.Color });
@@ -274,7 +277,7 @@ namespace MomsComing.MomAI
 
             // 장소와 물건을 특정한 말은 직접 가서 확인한다.
             // 지금은 베란다에서 확인할 수 있는 물건(필레아 테라코타 화분, 몬스테라)만 확인하러 간다.
-            if (claim.Relation == Relation.IsAt && claim.IsAsserted
+            if (claim.Relation == Relation.IsAt && claim.IsAsserted && claim.When == When.Now
                 && (claim.Object == Vocab.Veranda || claim.Object == Vocab.VerandaShelf)
                 && (claim.Subject == Vocab.ClayPot || claim.Subject == Vocab.Monstera))
             {
@@ -283,9 +286,37 @@ namespace MomsComing.MomAI
             }
 
             // 소파나 쓰레기통을 가리키는 말은 그곳을 뒤지게 만든다.
+            if (!claim.IsAsserted || claim.Value != ClaimValue.Yes) return Verdict.Unverified;
             if (claim.Object == Vocab.Sofa) PlanVisit(Place.Sofa, issue, null);
             else if (claim.Object == Vocab.TrashCan) PlanVisit(Place.TrashCan, issue, null);
 
+            return Verdict.Unverified;
+        }
+
+        // Only a current claim about the same floor can contradict visible soil.
+        // Sweeping earlier and leaving some soil behind can both be true.
+        private Verdict? JudgeSoil(Claim claim, IssueId issue)
+        {
+            if (!claim.IsAsserted || !Suspicion.LivingRoomInspected) return null;
+            if (claim.Subject == Vocab.Soil && claim.Relation == Relation.IsAt
+                && claim.Object == Vocab.LivingRoom && claim.When == When.Now)
+            {
+                if (claim.Value == ClaimValue.No && Suspicion.Has(Obs.Soil))
+                    return Suspicion.AddContradiction(issue, "그럼 바닥에 보이는 이 흙은 뭐야?", true, null, claim)
+                        ? Verdict.Contradiction : Verdict.Unverified;
+                return Verdict.Unverified;
+            }
+            if (claim.Subject != Vocab.Player || claim.Relation != Relation.Did ||
+                claim.Value != ClaimValue.Yes || claim.When == When.BeforeBreak) return null;
+            if (claim.Object == Vocab.BinSoil)
+            {
+                PlanVisit(Place.TrashCan, issue, claim);
+                return Verdict.Unverified;
+            }
+            if (claim.Object != Vocab.Sweep) return null;
+            if (Suspicion.Has(Obs.Soil)) Say("또 쏟아진 거야? 여기 조금 남았네.");
+            else if (Suspicion.Has(Obs.SoilInPan)) Say("담아 뒀구나. 이따 비워 줘.");
+            else Say("바닥은 깨끗하네.");
             return Verdict.Unverified;
         }
 
@@ -302,9 +333,10 @@ namespace MomsComing.MomAI
             }
 
             // 청소기는 놓인 자리만으로는 믿지 않는다. 엄마가 오늘 실제로 돌았는지 확인한다.
-            if (claim.Object == Vocab.RobotVacuum && Suspicion.Has(Obs.VacuumNearPot))
+            if (claim.Object == Vocab.RobotVacuum)
             {
-                if (Suspicion.Has(Obs.VacuumRan)) return AcceptTrigger(asked, "아… 그래서 놀랐구나.");
+                if (Suspicion.Has(Obs.VacuumRan))
+                    return Suspicion.Has(Obs.VacuumNearPot) ? AcceptTrigger(asked, "아… 그래서 놀랐구나.") : Verdict.Unverified;
                 if (Suspicion.Has(Obs.VacuumNeverRan))
                     return Suspicion.AddContradiction(IssueId.Pot, "청소기 오늘 한 번도 안 돌았다니까?", true, null, claim)
                         ? Verdict.Contradiction : Verdict.Unverified;
@@ -345,7 +377,8 @@ namespace MomsComing.MomAI
             bool hadFur = Suspicion.Has(Obs.FurAtPot);
             Suspicion.ConfirmTrigger();
             windowStory = null;
-            if (asked != null && asked.FromObservation && asked.Issue == IssueId.Pot) Suspicion.Cancel(asked);
+            if (asked != null && asked.FromObservation && asked.Issue == IssueId.Pot
+                && asked.Later?.Relation == Relation.ReactedTo) Suspicion.Cancel(asked);
             Say(hadFur ? reaction : "그래서 고양이가 그랬다는 증거 있어?");
             return Verdict.Unverified;
         }
@@ -353,7 +386,7 @@ namespace MomsComing.MomAI
         /// <summary>목격담을 계기보다 먼저 말했어도, 털과 계기가 확인되는 순간 앞서 한 목격담을 인정한다.</summary>
         private bool CreditEarlierWitness()
         {
-            if (!Suspicion[IssueId.Pot].IsOpen || !Suspicion.Has(Obs.FurAtPot) || !Suspicion.TriggerConfirmed
+            if (!Suspicion.Has(Obs.PotBroken) || !Suspicion[IssueId.Pot].IsOpen || !Suspicion.Has(Obs.FurAtPot) || !Suspicion.TriggerConfirmed
                 || !claims.Any(IsWitness)) return false;
             Suspicion.Resolve(IssueId.Pot);
             Say("에휴, 많이 놀랐겠네. 조각 밟지 않게 조심해.");
@@ -381,10 +414,13 @@ namespace MomsComing.MomAI
             c.Subject == Vocab.Cat && c.Relation == Relation.Near && c.Object == Vocab.Pot
             && c.When == When.AfterBreak && c.IsAsserted && c.Value == ClaimValue.Yes;
 
-        private static bool IsConfession(Claim c) =>
+        private static bool IsConfession(Claim c, IssueId? issue) =>
             c.Subject == Vocab.Player && c.IsAsserted && c.Value == ClaimValue.Yes
             && ((c.Relation == Relation.Caused && c.Object == Vocab.Break)
-                || (c.Relation == Relation.Did && c.Object == Vocab.Hide));
+                || (c.Relation == Relation.Did && (c.Object == Vocab.Hide
+                    || (c.Object == "glue" && issue == IssueId.Glue)
+                    || (c.Object == "paint" && issue == IssueId.Color)
+                    || (c.Object == "move" && (issue == IssueId.Veranda || issue == IssueId.Plant)))));
 
         private static bool Conflicts(Claim a, Claim b) =>
             a != null && b != null && !ReferenceEquals(a, b) && a.IsAsserted && b.IsAsserted
@@ -449,7 +485,7 @@ namespace MomsComing.MomAI
                     End(Ending.Caught);
                     return;
                 }
-                if (Total >= rules.caughtThreshold)
+                if (Suspicion.LivingRoomInspected && Total >= rules.caughtThreshold)
                 {
                     End(Ending.Caught);
                     return;
@@ -470,7 +506,8 @@ namespace MomsComing.MomAI
                     continue;
                 }
 
-                var q = PickQuestion();
+                // Inspect the table before treating the opening mood as a verdict.
+                var q = Suspicion.LivingRoomInspected ? PickQuestion() : null;
                 if (q != null)
                 {
                     Current = q;
@@ -488,7 +525,8 @@ namespace MomsComing.MomAI
                 // 다른 식물이 심긴 화분을 끝까지 납득시키지 못했으면 들킨다. 거짓말로는 빠져나갈 수 없다.
                 if (Suspicion.Issues.Any(i => i.IsOpen && i.Score > 0 && MomSuspicion.IsRelentless(i.Id)))
                 {
-                    Say("화분에 다른 식물 심어 놓으면 엄마가 모를 줄 알았어?");
+                    Say(Suspicion.Has(Obs.EmptyPot) ? "몬스테라를 빼놓고 엄마가 모를 줄 알았어?"
+                        : "화분에 다른 식물 심어 놓으면 엄마가 모를 줄 알았어?");
                     End(Ending.Caught);
                     return;
                 }
@@ -499,7 +537,9 @@ namespace MomsComing.MomAI
                     End(Ending.Caught);
                     return;
                 }
-                End(Total >= rules.halfCaughtThreshold ? Ending.HalfCaught : Ending.Happy);
+                bool needsWitness = Suspicion[IssueId.Pot].IsOpen && Suspicion.Has(Obs.PotBroken)
+                    && Suspicion.Has(Obs.FurAtPot) && Suspicion.TriggerConfirmed;
+                End(needsWitness || Total >= rules.halfCaughtThreshold ? Ending.HalfCaught : Ending.Happy);
             }
         }
 
@@ -517,6 +557,7 @@ namespace MomsComing.MomAI
                     var q = new Question { Key = LaundryKey, Line = "비 오기 전에 빨래부터 걷어야겠다." };
                     q.Choices.Add(new Answer("빨래 내가 걷어 놨어.", new Claim(Vocab.Player, Relation.Did, Vocab.TakeLaundry, When.WhileMomOut)));
                     q.Choices.Add(new Answer("응."));
+                    q.Choices.Add(new Answer("사실 내가 화분을 깼어.", new Claim(Vocab.Player, Relation.Caused, Vocab.Break, When.AtBreak)));
                     Current = q;
                     Say(q.Line);
                     return;
@@ -530,7 +571,7 @@ namespace MomsComing.MomAI
                 // 흙이나 쓰레기가 남아 있을 때만 청소기를 돌린다. 다 치웠으면 그냥 넘어간다.
                 if (!RoomIsMessy)
                 {
-                    Say("집은 깨끗하네.");
+                    Say("바닥은 깨끗하네.");
                     return;
                 }
                 Say("어휴, 집이 왜 이렇게 지저분해. 청소기 좀 돌려야겠다.");
@@ -559,7 +600,7 @@ namespace MomsComing.MomAI
             : step == RoutineStep.LaundryBasket ? Place.LaundryBasket : Place.Veranda;
 
         /// <summary>엄마 눈에 거실이 지저분한지: 바닥의 흙, 치우지 않은 쓰레기, 흩어진 조각</summary>
-        private bool RoomIsMessy => truth.soilOnFloor || truth.looseTrash > 0 || truth.shards == ShardsPlace.Floor;
+        private bool RoomIsMessy => truth.soilOnFloor || truth.looseTrash > 0 || truth.OnFloor;
 
         /// <summary>
         /// 로봇 청소기를 돌린다. 소파 밑에 숨긴 조각이 있으면 청소기가 끌고 나와 엄마 눈에 띈다.
@@ -567,12 +608,20 @@ namespace MomsComing.MomAI
         /// </summary>
         private void RunVacuum()
         {
-            if (truth.shards == ShardsPlace.Sofa && !Suspicion.Has(Obs.ShardsFound))
+            if (truth.UnderSofa && !Suspicion.Has(Obs.ShardsFound))
             {
                 checkedPlaces.Add(Place.Sofa);
-                Suspicion.See(new[] { Obs.ShardsByVacuum });
+                DiscoverHiddenPieces(Obs.ShardsByVacuum);
             }
             else Say("이제 좀 깨끗하네.");
+        }
+
+        private void DiscoverHiddenPieces(Obs source)
+        {
+            if (Suspicion.Has(Obs.ShardsFound) || Suspicion.Has(Obs.ShardsByVacuum)) return;
+            // Finding fragments explains a missing pot. A pot still on the table is a separate observation.
+            if (Suspicion.Has(Obs.PotMissing)) Suspicion.See(new[] { Obs.PotBroken, source });
+            else Suspicion.See(new[] { source });
         }
 
         private const string LaundryKey = "routine_laundry";
@@ -594,10 +643,10 @@ namespace MomsComing.MomAI
         {
             if (step == RoutineStep.LaundryBasket)
             {
-                if (truth.laundryInBasket && !truth.laundryHanging) Say("어머, 빨래까지 걷어 놨네. 고마워.");
+                if (truth.LaundryComplete) Say("어머, 빨래까지 걷어 놨네. 고마워.");
                 else
                 {
-                    Say(truth.laundryInBasket ? "덜 걷었네. 나머지는 엄마가 걷을게." : "바구니에 없는데? 엄마가 걷을게.");
+                    Say(truth.laundryInBasket ? "다 들어 있지는 않네. 베란다도 볼게." : "바구니에 없는데? 엄마가 볼게.");
                     routine = new Queue<RoutineStep>(new[] { RoutineStep.Laundry }.Concat(routine));
                 }
             }
@@ -669,8 +718,12 @@ namespace MomsComing.MomAI
             {
                 if (Suspicion.Has(Obs.VacuumRan))
                 {
-                    AcceptTrigger(null, "정말 돌았네. 그래서 놀랐구나.");
-                    CreditEarlierWitness();
+                    if (Suspicion.Has(Obs.VacuumNearPot))
+                    {
+                        AcceptTrigger(null, "정말 돌았네. 그래서 놀랐구나.");
+                        CreditEarlierWitness();
+                    }
+                    else Say("오늘 돌긴 했네. 화분 옆까지 갔는지는 모르겠는데.");
                 }
                 else Suspicion.AddContradiction(IssueId.Pot, "청소기 오늘 한 번도 안 돌았는데? 누가 옮겨 놨어?", true, null, check.Expected);
                 return;
@@ -687,20 +740,32 @@ namespace MomsComing.MomAI
                 return;
             }
 
+            if (check.Place == Place.TrashCan && check.Expected?.Object == Vocab.BinSoil)
+            {
+                // Only the bin observation is available here, never its hidden contents before arrival.
+                if (Suspicion.Has(Obs.SoilInBin)) Say("여기 있네. 치워 줘서 고마워.");
+                else if (Suspicion.AddContradiction(check.Issue, "통에 흙이 안 보이는데 어디에 버렸다는 거야?", true, null, check.Expected))
+                    Say("여긴 흙이 없는데?");
+                return;
+            }
             if (check.Expected != null)
             {
                 if (IsTrue(check.Expected))
                 {
-                    Suspicion.Resolve(check.Issue);
-                    // 다른 식물이 심긴 화분은 말이 맞아도 풀리지 않는다. 화분이 왜 바뀌었는지가 남는다.
-                    Say(MomSuspicion.IsRelentless(check.Issue) ? "정말 있네. 근데 그럼 화분은 왜 바뀌었는데?" : "정말 있네.");
+                    // Location is not an explanation for a broken pot, glue, colour or hidden pieces.
+                    Say(check.Expected.Value == ClaimValue.Yes ? "거기 있네." : "정말 거기 없네.");
                 }
                 else
                 {
-                    Suspicion.AddContradiction(check.Issue, "어디 있다는 거야? 없잖아!", true, null, check.Expected);
+                    string line = check.Expected.Value == ClaimValue.Yes ? "어디 있다는 거야? 없잖아!" : "없다더니 여기 있잖아?";
+                    Suspicion.AddContradiction(check.Issue, line, true, null, check.Expected);
                 }
             }
-            else if (added.Contains(Obs.SofaClear) || added.Contains(Obs.TrashClear))
+            else if (added.Contains(Obs.TrashClear))
+            {
+                Say(added.Contains(Obs.SoilInBin) ? "흙은 있는데 화분 조각은 없네." : "화분 조각은 안 보이네.");
+            }
+            else if (added.Contains(Obs.SofaClear))
             {
                 Say("아무것도 없네.");
             }
@@ -708,14 +773,24 @@ namespace MomsComing.MomAI
 
         private bool IsTrue(Claim expected)
         {
-            if (expected.Subject == Vocab.ClayPot) return truth.clayPotOnShelf;
-            if (expected.Subject == Vocab.Monstera) return truth.monstera == MonsteraPlace.Veranda;
-            return false;
+            bool present = expected.Subject == Vocab.ClayPot ? truth.clayPotOnShelf
+                : expected.Object == Vocab.VerandaShelf ? truth.monsteraOnShelf
+                : truth.monstera == MonsteraPlace.Veranda;
+            return present == (expected.Value == ClaimValue.Yes);
         }
 
         private List<Obs> Look(Place place)
         {
-            return Suspicion.See(MomPerception.See(truth, place));
+            if (place == Place.LivingRoom) Suspicion.InspectLivingRoom();
+            if (place == Place.Sofa && truth.UnderSofa)
+            {
+                DiscoverHiddenPieces(Obs.ShardsFound);
+                return new List<Obs>();
+            }
+            var added = Suspicion.See(MomPerception.See(truth, place));
+            if (added.Contains(Obs.OpenDrawerShards) && Total >= rules.caughtThreshold)
+                Say("저기 열린 수납장에 화분 조각이 다 보이잖아!");
+            return added;
         }
 
         /// <summary>
@@ -754,8 +829,9 @@ namespace MomsComing.MomAI
                 bool windowPending = issue.Id == IssueId.Pot && windowStory != null;
                 if (windowPending) line = MomChoiceBook.WindowClosedLine;
                 else if (issue.Id == IssueId.Pot && Suspicion.Has(Obs.PotBroken)
+                    && !Suspicion.Has(Obs.ShardsWorkbench) && !Suspicion.Has(Obs.ShardsHeld) && !Suspicion.Has(Obs.OpenDrawerShards)
                     && !claims.Any(c => c.Subject == Vocab.Cat || c.Object == Vocab.Cat))
-                    line = issue.Asked == 0 ? "너 다친 데 없어? 어쩌다 이렇게 됐어?" : "그때 무슨 일이 있었는지 기억나는 대로 말해 봐.";
+                    line = issue.Asked == 0 ? "바닥에 이 화분 조각들은 뭐야? 너 다친 데 없어?" : "그때 무슨 일이 있었는지 기억나는 대로 말해 봐.";
                 // 이미 "봤다"고 확실히 말했는데 추측을 섞으면 "직접 봤어?" 대신 말이 바뀐 걸 짚는다.
                 if (line == MomChoiceBook.SawItLine && claims.Any(SaidSawIt)) line = MomChoiceBook.SawButGuessLine;
                 // 이미 한 질문을 같은 말로 되풀이하지 않는다.
@@ -780,9 +856,10 @@ namespace MomsComing.MomAI
                 case null:
                     return Current.Key == LaundryKey ? "엄마가 빨래를 걷으러 베란다에 가려 한다. 아이가 이미 걷었다고 하는지 확인" : "현재 사건의 경위 파악";
                 case IssueId.Pot:
+                    if (Suspicion.Has(Obs.VerandaShards)) return "베란다에서 본 파편의 경위 확인";
                     if (windowStory != null) return "창문에 관한 아이의 설명과 관찰의 차이 확인";
                     return "화분의 상태가 달라진 경위와 아이가 직접 아는 사실 파악";
-                case IssueId.Plant: return "몬스테라의 행방과 다른 식물이 심긴 경위 확인";
+                case IssueId.Plant: return Suspicion.Has(Obs.EmptyPot) ? "빈 화분에서 사라진 몬스테라의 행방 확인" : "몬스테라의 행방과 다른 식물이 심긴 경위 확인";
                 case IssueId.Glue: return "본드 자국과 화분 수리 경위 확인";
                 case IssueId.Color: return "화분 색이 달라진 이유와 뒷면 확인 필요성 파악";
                 case IssueId.Veranda: return "베란다 필레아 화분이 사라진 경위 확인";
@@ -818,11 +895,11 @@ namespace MomsComing.MomAI
             var list = new List<string>();
             if (Ending != Ending.Confession) return list;
             list.Add("깨고");
-            if (truth.shards == ShardsPlace.Sofa) list.Add("숨기고");
+            if (truth.UnderSofa || truth.openDrawerShards > 0) list.Add("숨기고");
             if (truth.pot == PotCondition.Replaced)
             {
                 list.Add("바꿔치기하고");
-                if (truth.paint == PaintLevel.Messy || truth.paint == PaintLevel.FrontOnly || truth.paint == PaintLevel.Perfect)
+                if (truth.paintedByPlayer)
                     list.Add("색칠하고");
             }
             else if (truth.pot == PotCondition.Repaired) list.Add("본드로 붙이고");

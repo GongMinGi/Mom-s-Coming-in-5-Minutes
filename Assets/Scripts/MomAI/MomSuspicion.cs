@@ -68,16 +68,15 @@ namespace MomsComing.MomAI
         private readonly List<Contradiction> contradictions = new List<Contradiction>();
         private int evadePenalty;
         private int attitudePenalty;
-        private bool abusiveEnding;
+        public bool LivingRoomInspected { get; private set; }
 
         /// <summary>Final gameplay score captured when Mom arrives. Never below zero.</summary>
         public int InitialSuspicion { get; private set; }
 
         /// <summary>
-        /// Seed Mom's initial mood from gameplay. This is an evidence floor so an
-        /// already-recorded broken pot is not charged again when Mom sees the same pot.
-        /// Conversation attitude, evasion and contradiction penalties still add normally.
+        /// The initial mood lasts until the first close inspection of the table.
         /// </summary>
+        public void InspectLivingRoom() => LivingRoomInspected = true;
         public void SetInitialSuspicion(int value) => InitialSuspicion = Math.Max(0, value);
 
         /// <summary>버릇없거나 욕한 대답 횟수</summary>
@@ -107,11 +106,10 @@ namespace MomsComing.MomAI
         {
             get
             {
-                if (abusiveEnding) return 100;
                 long evidence = 0;
                 foreach (var issue in issues.Values)
                     if (issue.IsOpen) evidence += Math.Max(0, issue.Score);
-                long sum = Math.Max(InitialSuspicion, evidence) + evadePenalty + attitudePenalty;
+                long sum = (LivingRoomInspected ? evidence : Math.Max(InitialSuspicion, evidence)) + evadePenalty + attitudePenalty;
                 foreach (var c in contradictions)
                     if (!c.Cancelled) sum += rules.contradictionPenalty;
                 return (int)Math.Max(0L, Math.Min(sum, Math.Max(0, rules.caughtThreshold)));
@@ -192,12 +190,7 @@ namespace MomsComing.MomAI
         {
             if (attitude == Attitude.Normal) return;
             RudeStrikes++;
-            if (attitude == Attitude.Abusive)
-            {
-                abusiveEnding = true;
-                return;
-            }
-            attitudePenalty += rules.rudePenalty;
+            attitudePenalty += attitude == Attitude.Abusive ? rules.abusivePenalty : rules.rudePenalty;
         }
 
         /// <summary>같은 질문에 두 번째 회피부터 벌점을 준다.</summary>
@@ -215,6 +208,7 @@ namespace MomsComing.MomAI
         public void Confess(MomHouseState truth)
         {
             confessed = true;
+            InspectLivingRoom();
             foreach (var obs in MomPerception.SeeEverything(truth)) seen.Add(obs);
             foreach (var issue in issues.Values) issue.Resolved = false;
             Recompute();
@@ -236,10 +230,11 @@ namespace MomsComing.MomAI
                         if (confessed || !Has(Obs.FurAtPot)) return 60;
                         return TriggerConfirmed ? 25 : 45;
                     }
+                    if (Has(Obs.VerandaShards)) return 60;
                     if (Has(Obs.PotMissing) || Has(Obs.ShardsWorkbench)) return 50;
-                    return Has(Obs.Soil) ? 20 : 0;
+                    return Has(Obs.Soil) || Has(Obs.SoilVeranda) ? 20 : 0;
                 case IssueId.Plant:
-                    return Has(Obs.PlantOff) ? 30 : 0;
+                    return Has(Obs.PlantOff) || Has(Obs.EmptyPot) ? 30 : 0;
                 case IssueId.Glue:
                     return Has(Obs.Glue) ? 30 : 0;
                 case IssueId.Color:
@@ -249,7 +244,7 @@ namespace MomsComing.MomAI
                 case IssueId.Pilea:
                     return Has(Obs.PileaFound) ? 40 : 0;
                 case IssueId.Shards:
-                    return Has(Obs.ShardsFound) || Has(Obs.ShardsByVacuum) ? 40 : 0;
+                    return Has(Obs.ShardsFound) || Has(Obs.ShardsByVacuum) || Has(Obs.OpenDrawerShards) ? 40 : 0;
                 case IssueId.ReplantedPot:
                     return Has(Obs.SoilPotPlanted) ? 30 : 0;
                 default:

@@ -25,19 +25,19 @@ namespace MomsComing.MomAI
 
     public enum VacuumPlace { Docked, NearPot, Elsewhere }
     public enum ToyPlace { Basket, NearPot, Elsewhere }
-    public enum MonsteraPlace { InLivingRoomPot, Floor, Veranda, Hidden }
+    public enum MonsteraPlace { InLivingRoomPot, Floor, Veranda, Hidden, InHand }
     /// <summary>
     /// 필레아가 있는 곳. 손에 들거나 바닥에 내려놓은 식물도 원래 베란다 자리에서 빠진 것으로 본다.
     /// InHand: 아이가 뽑아 들고 있다(거실에서 보인다). SoilPot: 베란다 흙 화분에 옮겨 심었다.
     /// LivingRoomPot: 거실 탁자 화분에 심었다(거실에서 PlantOff로 보인다). Floor: 바닥에 내려놓았다.
     /// </summary>
-    public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot, Floor }
+    public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot, Floor, VerandaFloor, Hidden }
     /// <summary>깨진 조각이 있는 곳. 쓰레기통에 버리는 기능은 없으므로 엄마도 생각하지 않는다.</summary>
     public enum ShardsPlace { None, Floor, Sofa, Workbench, Drawer }
 
     /// <summary>
     /// 엄마가 귀가한 순간 집의 실제 상태. Unity만 읽고 AI에는 보내지 않는다.
-    /// 지금은 테스트용으로 인스펙터에서 직접 채운다.
+    /// 통합 씬은 HouseMomStateCapture에서 채운다.
     /// </summary>
     [Serializable]
     public sealed class MomHouseState
@@ -46,8 +46,18 @@ namespace MomsComing.MomAI
         public GlueLevel glue = GlueLevel.None;
         public PaintLevel paint = PaintLevel.NotNeeded;
         public bool plantIsMonstera = true;
+        public bool emptyPot, monsteraOnShelf;
+        public bool paintedByPlayer;
         public MonsteraPlace monstera = MonsteraPlace.Floor;
         public bool soilOnFloor = true;
+        public bool soilOnVeranda;
+        public int soilInPan, soilInBin;
+        public bool panVisible;
+        public int floorShards, sofaShards, tableShards, heldShards, verandaShards, otherShards, openDrawerShards;
+        // Legacy inspector scenarios store one location. House uses counts and sets shards to None.
+        public bool OnFloor => floorShards > 0 || shards == ShardsPlace.Floor;
+        public bool UnderSofa => sofaShards > 0 || shards == ShardsPlace.Sofa;
+        public bool OnTable => tableShards > 0 || workbenchHasPieces || shards == ShardsPlace.Workbench;
         public ShardsPlace shards = ShardsPlace.Floor;
 
         public bool furAtPot;
@@ -64,6 +74,8 @@ namespace MomsComing.MomAI
         public bool laundryHanging = true;
         // 거실 빨래 바구니에 빨래가 들어 있는지. "빨래 걷어 놨어"라고 하면 엄마가 여기를 본다.
         public bool laundryInBasket;
+        public int laundryExpected, laundryStored;
+        public bool LaundryComplete => laundryInBasket && !laundryHanging && laundryStored == laundryExpected;
         // 거실에 아직 치우지 않은 쓰레기 개수. 흙이나 쓰레기가 있으면 엄마가 청소기를 돌린다.
         public int looseTrash;
 
@@ -88,9 +100,6 @@ namespace MomsComing.MomAI
 
                 case Place.LivingRoom:
                     SeeLivingRoom(h, seen);
-                    // 거실로 가는 길에 아이 방 문이 열려 있으면 책상을 본다.
-                    if (h.playerRoomDoorOpen && (h.workbenchHasPieces || h.shards == ShardsPlace.Workbench))
-                        seen.Add(Obs.ShardsWorkbench);
                     break;
 
                 case Place.PotBack:
@@ -103,6 +112,9 @@ namespace MomsComing.MomAI
                     break;
 
                 case Place.Veranda:
+                    if (h.pilea == PileaPlace.VerandaFloor) seen.Add(Obs.PileaFound);
+                    if (h.soilOnVeranda) seen.Add(Obs.SoilVeranda);
+                    if (h.verandaShards > 0) seen.Add(Obs.VerandaShards);
                     if (!h.clayPotOnShelf) seen.Add(Obs.VerandaEmpty);
                     // 흙만 있던 화분에 필레아가 옮겨 심겨 있으면 엄마는 반드시 알아챈다.
                     if (h.pilea == PileaPlace.SoilPot) seen.Add(Obs.SoilPotPlanted);
@@ -114,12 +126,12 @@ namespace MomsComing.MomAI
                     break;
 
                 case Place.Sofa:
-                    seen.Add(h.shards == ShardsPlace.Sofa ? Obs.ShardsFound : Obs.SofaClear);
+                    seen.Add(h.UnderSofa ? Obs.ShardsFound : Obs.SofaClear);
                     break;
 
                 case Place.TrashCan:
-                    // 쓰레기통에는 아무것도 버릴 수 없다. "버렸다"는 말은 가 보면 거짓으로 드러난다.
-                    seen.Add(Obs.TrashClear);
+                    seen.Add(Obs.TrashClear); // Ceramic pieces cannot go into the bin.
+                    seen.Add(h.soilInBin > 0 ? Obs.SoilInBin : Obs.NoSoilInBin);
                     break;
             }
             return seen;
@@ -132,34 +144,29 @@ namespace MomsComing.MomAI
             foreach (Place place in Enum.GetValues(typeof(Place)))
                 foreach (var obs in See(h, place))
                     if (!all.Contains(obs)) all.Add(obs);
-            if ((h.shards == ShardsPlace.Workbench || h.workbenchHasPieces) && !all.Contains(Obs.ShardsWorkbench))
-                all.Add(Obs.ShardsWorkbench);
             return all;
         }
 
         private static void SeeLivingRoom(MomHouseState h, List<Obs> seen)
         {
-            switch (h.pot)
-            {
-                case PotCondition.Broken:
-                    seen.Add(Obs.PotBroken);
-                    break;
-                case PotCondition.Missing:
-                    // 화분은 치웠지만 파편이 바닥에 남아 있으면 깨진 것이 보인다.
-                    seen.Add(h.shards == ShardsPlace.Floor ? Obs.PotBroken : Obs.PotMissing);
-                    break;
-                case PotCondition.Repaired:
-                    // 화분 앞에서 가까이 보면 조금 남은 본드도 보인다.
-                    if (h.glue != GlueLevel.None) seen.Add(Obs.Glue);
-                    break;
-                case PotCondition.Replaced:
-                    if (h.paint == PaintLevel.Messy || h.paint == PaintLevel.Unpainted) seen.Add(Obs.ColorOff);
-                    if (!h.plantIsMonstera) seen.Add(Obs.PlantOff);
-                    break;
-            }
+            bool missing = h.pot == PotCondition.Broken || h.pot == PotCondition.Missing;
+            if (h.openDrawerShards > 0) seen.Add(Obs.OpenDrawerShards);
+            if (h.OnTable) seen.Add(Obs.ShardsWorkbench);
+            if (h.heldShards > 0) seen.Add(Obs.ShardsHeld);
+            if (h.OnFloor || h.OnTable || h.heldShards > 0 || (missing && h.openDrawerShards > 0)) seen.Add(Obs.PotBroken);
+            else if (missing) seen.Add(Obs.PotMissing);
 
-            if ((h.pot == PotCondition.Broken || h.pot == PotCondition.Missing) && h.monstera == MonsteraPlace.Floor)
-                seen.Add(Obs.MonsteraFloor);
+            if (!missing)
+            {
+                if (h.pot == PotCondition.Repaired && h.glue != GlueLevel.None) seen.Add(Obs.Glue);
+                if (h.pot == PotCondition.Replaced &&
+                    (h.paint == PaintLevel.Messy || h.paint == PaintLevel.Unpainted)) seen.Add(Obs.ColorOff);
+                if (h.emptyPot) seen.Add(Obs.EmptyPot);
+                else if (!h.plantIsMonstera) seen.Add(Obs.PlantOff);
+            }
+            if (h.monstera == MonsteraPlace.Floor) seen.Add(Obs.MonsteraFloor);
+            if (h.monstera == MonsteraPlace.InHand) seen.Add(Obs.MonsteraHeld);
+            if (h.panVisible && h.soilInPan > 0) seen.Add(Obs.SoilInPan);
             if (h.soilOnFloor) seen.Add(Obs.Soil);
             if (h.pilea == PileaPlace.InHand || h.pilea == PileaPlace.Floor) seen.Add(Obs.PileaFound);
             if (h.furAtPot) seen.Add(Obs.FurAtPot);

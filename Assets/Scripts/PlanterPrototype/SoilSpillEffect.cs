@@ -50,6 +50,15 @@ namespace MomsComing.PlanterPrototype
         private float _clock;
         private float _emissionFraction;
 
+        // Include grains already in flight so expiry between emission and landing is deterministic.
+        public IEnumerable<Vector3> SpillPositions()
+        {
+            foreach (var mound in _mounds) yield return mound.point;
+            foreach (var grain in _pending) yield return grain.point;
+            if (IsPouring && _mounds.Count == 0 && _pending.Count == 0 && _source)
+                yield return _source.position;
+        }
+
         private struct Deposit
         {
             public float arrival;

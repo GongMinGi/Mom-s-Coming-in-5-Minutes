@@ -52,7 +52,7 @@ namespace Home
             garment != null ? "빨래통에 넣거나 빈 옷걸이에 걸기" :
             planters && planters.Held ? planters.Hint : Repair ? Repair.Hint : null;
 
-        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair, DropShard }
+        enum Action { None, Toggle, TakePan, ReturnPan, Sweep, EmptyPan, TakeClothes, Hang, Store, Cat, Planter, DropPlanter, Repair, DropShard, ToggleVacuum }
         Action action;
         Vector3 floorPosition;
         HouseOpening opening;
@@ -68,6 +68,9 @@ namespace Home
         Collider[] panColliders;
         Vector3 garmentScale;
         string panStatus;
+
+        internal readonly HashSet<HouseholdItemId> initialLaundry = new();
+        RobotVacuumDrive focusedVacuum;
 
         void Awake()
         {
@@ -95,6 +98,7 @@ namespace Home
                     slot.shoulders.SetParent(root, true);
                 }
                 slot.target = Trigger(root, Vector3.zero, Vector3.one);
+                if (item != null) initialLaundry.Add(item.id);
                 slot.SetGarment(item);
                 slots.Add(slot.target, slot);
             }
@@ -220,6 +224,9 @@ namespace Home
                 string prompt = catInteraction.Focus(collider);
                 if (prompt != null) return Select(Action.Cat, prompt);
             }
+            focusedVacuum = collider.GetComponentInParent<RobotVacuumDrive>();
+            if (focusedVacuum && HeldTransform == null)
+                return Select(Action.ToggleVacuum, focusedVacuum.enabled ? "[E] 로봇청소기 멈추기" : "[E] 로봇청소기 켜기");
             opening = collider.GetComponentInParent<HouseOpening>();
             if (opening != null && opening.CanPlayerInteract)
                 return Select(Action.Toggle, opening.IsOpen ? "[E] 닫기" : "[E] 열기");
@@ -290,6 +297,10 @@ namespace Home
                     break;
                 case Action.Cat:
                     if (!catInteraction.Use()) return false;
+                    break;
+                case Action.ToggleVacuum:
+                    if (!focusedVacuum) return false;
+                    focusedVacuum.ToggleByPlayer();
                     break;
                 case Action.Toggle:
                     opening.Toggle();

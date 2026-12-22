@@ -45,7 +45,7 @@ namespace MomsComing.MomAI
         Animator animator;
         BreakablePlanter roundHero;
         bool ownsControls, wasMoving, wasTracking, wasLooking, wasCursorLocked, wasVisible;
-        bool windowWasOpened, vacuumWasRun, pausedForKey;
+        bool windowWasOpened, pausedForKey;
         CursorLockMode previousLock;
         Vector3 vacuumHome;
         RobotVacuumDrive vacuum;
@@ -124,10 +124,10 @@ namespace MomsComing.MomAI
                 roundHero = planters.Hero;
                 countdown.Reset();
                 clockView.StopNotification();
-                windowWasOpened = vacuumWasRun = false;
+                windowWasOpened = false;
+                if (vacuum) vacuum.ResetUsage();
             }
             if (openings.LivingWindow && openings.LivingWindow.IsOpen) windowWasOpened = true;
-            if (vacuum && (vacuum.transform.position - vacuumHome).sqrMagnitude > .04f) vacuumWasRun = true;
             bool keyPrompt = dialogue.IsKeyPromptVisible;
             PauseForKey(keyPrompt);
             if (!keyPrompt && kickoff && kickoff.InProgress) kickoff.Advance();
@@ -201,7 +201,8 @@ namespace MomsComing.MomAI
             BlockGameplay(false);
             PauseForKey(false);
             var snapshot = HouseMomStateCapture.Capture(planters, repair, openings, vacuum, vacuumHome,
-                windowWasOpened, vacuumWasRun);
+                windowWasOpened, vacuum && vacuum.RanThisRound);
+            if (vacuum) vacuum.enabled = false;
             dialogue.Configure(snapshot, FinalSuspicion);
             BlockGameplay(true);
             var character = repair.movement.GetComponent<CharacterController>();
