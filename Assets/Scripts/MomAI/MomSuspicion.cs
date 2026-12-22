@@ -131,7 +131,7 @@ namespace MomsComing.MomAI
         }
 
         /// <summary>다른 식물이 심겨 있는 의문. 어떤 설명으로도 풀리지 않고, 묻는 횟수 제한 없이 끝까지 묻는다.</summary>
-        public static bool IsRelentless(IssueId id) => id == IssueId.Plant || id == IssueId.TallPot;
+        public static bool IsRelentless(IssueId id) => id == IssueId.Plant || id == IssueId.ReplantedPot;
 
         public bool IsRequired(IssueState issue) =>
             issue.IsOpen && (issue.Score >= rules.requiredScore || (IsRelentless(issue.Id) && issue.Score > 0)
@@ -244,14 +244,13 @@ namespace MomsComing.MomAI
                 case IssueId.Color:
                     return Has(Obs.ColorOff) || Has(Obs.PaintBack) ? 20 : 0;
                 case IssueId.Veranda:
-                    if (Has(Obs.VerandaEmpty)) return 35;
-                    return Has(Obs.SquareSoilGone) ? 20 : 0;
-                case IssueId.Stucky:
-                    return Has(Obs.StuckyFound) ? 40 : 0;
+                    return Has(Obs.VerandaEmpty) ? 35 : 0;
+                case IssueId.Pilea:
+                    return Has(Obs.PileaFound) ? 40 : 0;
                 case IssueId.Shards:
-                    return Has(Obs.ShardsFound) ? 40 : 0;
-                case IssueId.TallPot:
-                    return Has(Obs.TallPotPlanted) ? 30 : 0;
+                    return Has(Obs.ShardsFound) || Has(Obs.ShardsByVacuum) ? 40 : 0;
+                case IssueId.ReplantedPot:
+                    return Has(Obs.SoilPotPlanted) ? 30 : 0;
                 default:
                     return 0;
             }

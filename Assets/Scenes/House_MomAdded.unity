@@ -193,6 +193,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 1101706034232173129, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+--- !u!1 &57621537 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8616685848737228372, guid: c5efc39a8aaf6e64ea40e9ad573e9b47, type: 3}
+  m_PrefabInstance: {fileID: 186006088}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &57746967
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1666,7 +1671,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8616685848737228372, guid: c5efc39a8aaf6e64ea40e9ad573e9b47, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 186006096}
   m_SourcePrefab: {fileID: 100100000, guid: c5efc39a8aaf6e64ea40e9ad573e9b47, type: 3}
 --- !u!4 &186006089 stripped
 Transform:
@@ -1688,7 +1696,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 5420857361349278248, guid: c5efc39a8aaf6e64ea40e9ad573e9b47, type: 3}
   m_PrefabInstance: {fileID: 186006088}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 57621537}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e087ecce43ebbff45a1b360637807d93, type: 3}
@@ -1699,12 +1707,32 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8616685848737228371, guid: c5efc39a8aaf6e64ea40e9ad573e9b47, type: 3}
   m_PrefabInstance: {fileID: 186006088}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 57621537}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 55919ac34a26952479f3fc91f777b2fa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &186006096
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 57621537}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &191119992
 GameObject:
   m_ObjectHideFlags: 0
@@ -2317,6 +2345,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
       insertIndex: -1
       addedObject: {fileID: 235632937}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 235632939}
   m_SourcePrefab: {fileID: 100100000, guid: 37cdec2816c4ba648bdae69c3825f579, type: 3}
 --- !u!1 &235632934 stripped
 GameObject:
@@ -2401,6 +2432,26 @@ MonoBehaviour:
   turnSpeed: 125
   waitBeforeReverse: 1.25
   brushRPM: 138
+--- !u!114 &235632939
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235632934}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &251644851
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -2790,6 +2841,7 @@ GameObject:
   - component: {fileID: 324072933}
   - component: {fileID: 324072935}
   - component: {fileID: 324072934}
+  - component: {fileID: 324072936}
   m_Layer: 0
   m_Name: BooksLeft
   m_TagString: Untagged
@@ -2856,6 +2908,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &324072936
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 324072932}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &324382663
 GameObject:
   m_ObjectHideFlags: 0
@@ -3176,6 +3248,7 @@ GameObject:
   - component: {fileID: 367014761}
   - component: {fileID: 367014760}
   - component: {fileID: 367014759}
+  - component: {fileID: 367014762}
   m_Layer: 0
   m_Name: DeskTray 2
   m_TagString: Untagged
@@ -3265,6 +3338,26 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.454, y: 0.045, z: 0.148}
   m_Center: {x: 0, y: -0.319, z: 0}
+--- !u!114 &367014762
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 367014757}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!64 &369341238
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -3424,6 +3517,7 @@ GameObject:
   - component: {fileID: 376921599}
   - component: {fileID: 376921601}
   - component: {fileID: 376921600}
+  - component: {fileID: 376921602}
   m_Layer: 0
   m_Name: TVLeft
   m_TagString: Untagged
@@ -3490,6 +3584,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &376921602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 376921598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &380497841
 GameObject:
   m_ObjectHideFlags: 0
@@ -4148,6 +4262,7 @@ GameObject:
   - component: {fileID: 423219982}
   - component: {fileID: 423219984}
   - component: {fileID: 423219983}
+  - component: {fileID: 423219985}
   m_Layer: 0
   m_Name: ShoeRight
   m_TagString: Untagged
@@ -4214,6 +4329,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &423219985
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 423219981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &456889136
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -4268,6 +4403,7 @@ GameObject:
   - component: {fileID: 462793696}
   - component: {fileID: 462793695}
   - component: {fileID: 462793694}
+  - component: {fileID: 462793697}
   m_Layer: 0
   m_Name: DeskTray 1
   m_TagString: Untagged
@@ -4357,6 +4493,26 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.454, y: 0.045, z: 0.148}
   m_Center: {x: 0, y: -0.319, z: 0}
+--- !u!114 &462793697
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 462793692}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1001 &475830821
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4872,7 +5028,7 @@ MonoBehaviour:
   safeDistance: 4.8
   watchSpeed: 0.75
   minimumFleeSeconds: 7
-  hiss: {fileID: 8300000, guid: 8a5905a92f3840a995cdca758a0e9210, type: 3}
+  hissKey: Cat.Hiss
   messImpact: {fileID: 510804939}
 --- !u!114 &510804942
 MonoBehaviour:
@@ -4975,6 +5131,7 @@ GameObject:
   - component: {fileID: 529188483}
   - component: {fileID: 529188484}
   - component: {fileID: 529188485}
+  - component: {fileID: 529188486}
   m_Layer: 0
   m_Name: HouseholdContainers
   m_TagString: Untagged
@@ -5124,6 +5281,26 @@ MonoBehaviour:
     shoulders: {fileID: 397718804}
   - hook: {fileID: 397718803}
     shoulders: {fileID: 397718802}
+--- !u!114 &529188486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 529188482}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &537236965
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -5302,6 +5479,26 @@ Transform:
   - {fileID: 2126984019}
   m_Father: {fileID: 777528965}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &578166128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978102}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &590205976
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -5334,6 +5531,7 @@ GameObject:
   - component: {fileID: 592386178}
   - component: {fileID: 592386177}
   - component: {fileID: 592386176}
+  - component: {fileID: 592386179}
   m_Layer: 0
   m_Name: Mom homecoming sequence
   m_TagString: Untagged
@@ -5397,6 +5595,7 @@ MonoBehaviour:
   momInsidePosition: {x: 0, y: 0, z: 0}
   walkSpeed: 1.15
   promptApiKeyOnStart: 1
+  momActsInHouse: 1
   showTestingControls: 1
   countdown:
     reactionSeconds: 2.25
@@ -5420,6 +5619,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &592386179
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 592386175}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &594476165
 GameObject:
   m_ObjectHideFlags: 0
@@ -6377,6 +6596,7 @@ GameObject:
   - component: {fileID: 846163306}
   - component: {fileID: 846163305}
   - component: {fileID: 846163304}
+  - component: {fileID: 846163307}
   m_Layer: 0
   m_Name: DeskTray 3
   m_TagString: Untagged
@@ -6466,6 +6686,26 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.454, y: 0.045, z: 0.148}
   m_Center: {x: 0, y: -0.319, z: 0}
+--- !u!114 &846163307
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 846163302}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &847190085
 GameObject:
   m_ObjectHideFlags: 0
@@ -6979,6 +7219,7 @@ GameObject:
   - component: {fileID: 882164689}
   - component: {fileID: 882164691}
   - component: {fileID: 882164690}
+  - component: {fileID: 882164692}
   m_Layer: 0
   m_Name: TVRight
   m_TagString: Untagged
@@ -7045,6 +7286,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &882164692
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 882164688}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &894299812
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -7552,6 +7813,7 @@ GameObject:
   - component: {fileID: 959157571}
   - component: {fileID: 959157570}
   - component: {fileID: 959157572}
+  - component: {fileID: 959157573}
   m_Layer: 0
   m_Name: House Planters
   m_TagString: Untagged
@@ -7661,6 +7923,26 @@ MonoBehaviour:
   - opening: {fileID: 846163304}
     anchor: {fileID: 2052584530}
   glue: {fileID: 741438840}
+--- !u!114 &959157573
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 959157569}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &959198921
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -8268,6 +8550,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1076072582}
+  - component: {fileID: 1076072583}
   m_Layer: 0
   m_Name: House Cat
   m_TagString: Untagged
@@ -8309,6 +8592,26 @@ Transform:
   - {fileID: 1957487738}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1076072583
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1076072581}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1076869310
 GameObject:
   m_ObjectHideFlags: 0
@@ -9218,6 +9521,26 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.085
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &1210075102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1336829398}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1210629971
 GameObject:
   m_ObjectHideFlags: 0
@@ -10544,12 +10867,18 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -7511043203313598117, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 457995339}
+    - targetCorrespondingSourceObject: {fileID: -7511043203313598117, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1521438263}
     - targetCorrespondingSourceObject: {fileID: -7454386278078490519, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 251644851}
     - targetCorrespondingSourceObject: {fileID: -7454386278078490519, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 528271930}
+    - targetCorrespondingSourceObject: {fileID: -7454386278078490519, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1210075102}
     - targetCorrespondingSourceObject: {fileID: -4002625992683342229, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 508992956}
@@ -10613,6 +10942,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5917246272049532189, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 57746967}
+    - targetCorrespondingSourceObject: {fileID: 5917246272049532189, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1497719045}
     - targetCorrespondingSourceObject: {fileID: -5655670228870190657, guid: 27f2ee252aacf3349aa2c17e9829eb9c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1214661134}
@@ -12047,6 +12379,7 @@ GameObject:
   - component: {fileID: 1461864824}
   - component: {fileID: 1461864826}
   - component: {fileID: 1461864825}
+  - component: {fileID: 1461864827}
   m_Layer: 0
   m_Name: ShoeLeft
   m_TagString: Untagged
@@ -12113,6 +12446,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1461864827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1461864823}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1471525216
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -12245,6 +12598,70 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.23, y: 0.15, z: 0.108}
   m_Center: {x: -0, y: 0, z: 0.054}
+--- !u!1 &1494833159
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1494833161}
+  - component: {fileID: 1494833160}
+  m_Layer: 0
+  m_Name: Mom NavMesh
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1494833160
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1494833159}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a5ac11cc976e418e8d13136b07e1f52, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshSurface
+  m_SerializedVersion: 0
+  m_AgentTypeID: 0
+  m_CollectObjects: 0
+  m_Size: {x: 10, y: 10, z: 10}
+  m_Center: {x: 0, y: 2, z: 0}
+  m_LayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_UseGeometry: 1
+  m_DefaultArea: 0
+  m_GenerateLinks: 0
+  m_IgnoreNavMeshAgent: 1
+  m_IgnoreNavMeshObstacle: 1
+  m_OverrideTileSize: 0
+  m_TileSize: 256
+  m_OverrideVoxelSize: 0
+  m_VoxelSize: 0.083333336
+  m_MinRegionArea: 2
+  m_NavMeshData: {fileID: 23800000, guid: 1baf8a4a8baf5f94cb4d89cf73e3effc, type: 2}
+  m_BuildHeightMesh: 0
+--- !u!4 &1494833161
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1494833159}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1495305143
 GameObject:
   m_ObjectHideFlags: 0
@@ -12256,6 +12673,7 @@ GameObject:
   - component: {fileID: 1495305144}
   - component: {fileID: 1495305146}
   - component: {fileID: 1495305145}
+  - component: {fileID: 1495305147}
   m_Layer: 0
   m_Name: ShoeLeft
   m_TagString: Untagged
@@ -12322,6 +12740,46 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1495305147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1495305143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
+--- !u!114 &1497719045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1336829390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1499881765
 GameObject:
   m_ObjectHideFlags: 0
@@ -12467,6 +12925,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 389037719}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1521438263
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1336829400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1527208625
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -12682,6 +13160,26 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.152, y: 0.15, z: 0.108}
   m_Center: {x: -0, y: 0, z: 0.054}
+--- !u!114 &1542124996
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1544123997
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -12894,6 +13392,7 @@ GameObject:
   - component: {fileID: 1577719042}
   - component: {fileID: 1577719044}
   - component: {fileID: 1577719043}
+  - component: {fileID: 1577719045}
   m_Layer: 0
   m_Name: BooksRight
   m_TagString: Untagged
@@ -12960,6 +13459,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1577719045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1577719041}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1589765072
 GameObject:
   m_ObjectHideFlags: 0
@@ -12971,6 +13490,7 @@ GameObject:
   - component: {fileID: 1589765073}
   - component: {fileID: 1589765075}
   - component: {fileID: 1589765074}
+  - component: {fileID: 1589765076}
   m_Layer: 0
   m_Name: BooksRight
   m_TagString: Untagged
@@ -13037,6 +13557,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1589765076
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1589765072}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1606131728
 GameObject:
   m_ObjectHideFlags: 0
@@ -13259,6 +13799,7 @@ GameObject:
   - component: {fileID: 1613644523}
   - component: {fileID: 1613644525}
   - component: {fileID: 1613644524}
+  - component: {fileID: 1613644526}
   m_Layer: 0
   m_Name: BooksLeft
   m_TagString: Untagged
@@ -13325,6 +13866,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1613644526
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1613644522}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1615908875
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -13733,21 +14294,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -7894800793028238010, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1646978120}
+    - targetCorrespondingSourceObject: {fileID: -7894800793028238010, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1646978126}
+    - targetCorrespondingSourceObject: {fileID: -7894800793028238010, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1646978129}
     - targetCorrespondingSourceObject: {fileID: 3745639125148543134, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1646978119}
     - targetCorrespondingSourceObject: {fileID: 2833790848927673505, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1019904142}
+    - targetCorrespondingSourceObject: {fileID: 2833790848927673505, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1883327475}
+    - targetCorrespondingSourceObject: {fileID: 2833790848927673505, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1883327474}
     - targetCorrespondingSourceObject: {fileID: 7666486799375061621, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1787071231}
     - targetCorrespondingSourceObject: {fileID: -6386690516090942276, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2005278640}
+    - targetCorrespondingSourceObject: {fileID: -6386690516090942276, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2005278645}
+    - targetCorrespondingSourceObject: {fileID: -6386690516090942276, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2005278644}
     - targetCorrespondingSourceObject: {fileID: 6000136052403457920, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1157665970}
+    - targetCorrespondingSourceObject: {fileID: 6000136052403457920, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1542124996}
     - targetCorrespondingSourceObject: {fileID: 1735060957830445072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2112188350}
@@ -13760,6 +14342,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -4891518355989693801, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 399896841}
+    - targetCorrespondingSourceObject: {fileID: -4891518355989693801, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 578166128}
     - targetCorrespondingSourceObject: {fileID: -2886137079099078650, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 97972077}
@@ -13778,6 +14363,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -6935953326379082072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1064149971}
+    - targetCorrespondingSourceObject: {fileID: -6935953326379082072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1671831652}
     - targetCorrespondingSourceObject: {fileID: 9091691803717134827, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 990416962}
@@ -14137,6 +14725,42 @@ MonoBehaviour:
   livingWindow: {fileID: 399896841}
   outerWindow: {fileID: 1064149971}
   kidsWindow: {fileID: 1157665970}
+--- !u!114 &1646978126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978116}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
+--- !u!208 &1646978129
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978116}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.48, y: 0.0275, z: 1.0825}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 0
+  m_Center: {x: 0, y: 0, z: 1.0825}
+  m_TimeToStationary: 0.5
 --- !u!1 &1650511381
 GameObject:
   m_ObjectHideFlags: 0
@@ -14312,6 +14936,26 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.085
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &1671831652
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!64 &1673138260
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -14432,6 +15076,7 @@ GameObject:
   - component: {fileID: 1686798946}
   - component: {fileID: 1686798948}
   - component: {fileID: 1686798947}
+  - component: {fileID: 1686798949}
   m_Layer: 0
   m_Name: ShoeRight
   m_TagString: Untagged
@@ -14498,6 +15143,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1686798949
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1686798945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1706832151
 GameObject:
   m_ObjectHideFlags: 0
@@ -15462,6 +16127,7 @@ GameObject:
   - component: {fileID: 1819022632}
   - component: {fileID: 1819022634}
   - component: {fileID: 1819022633}
+  - component: {fileID: 1819022635}
   m_Layer: 0
   m_Name: BooksLeft
   m_TagString: Untagged
@@ -15528,6 +16194,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &1819022635
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1819022631}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1822060374
 GameObject:
   m_ObjectHideFlags: 0
@@ -15537,6 +16223,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1822060375}
+  - component: {fileID: 1822060376}
   m_Layer: 0
   m_Name: LivingRoomTrash
   m_TagString: Untagged
@@ -15568,6 +16255,26 @@ Transform:
   - {fileID: 878218870}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1822060376
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1822060374}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1831146511
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -15780,6 +16487,42 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.23, y: 0.15, z: 0.108}
   m_Center: {x: -0, y: 0, z: 0.054}
+--- !u!208 &1883327474
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978113}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.524, y: 0.023, z: 1.044}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 0
+  m_Center: {x: 0.524, y: 0, z: 1.044}
+  m_TimeToStationary: 0.5
+--- !u!114 &1883327475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978113}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &1910181202
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -16961,6 +17704,42 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.048, y: 0.046, z: 2.048}
   m_Center: {x: -0.524, y: 0, z: 1.024}
+--- !u!208 &2005278644
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978110}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.524, y: 0.023, z: 1.024}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 0
+  m_Center: {x: -0.524, y: 0, z: 1.024}
+  m_TimeToStationary: 0.5
+--- !u!114 &2005278645
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978110}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &2027040960
 GameObject:
   m_ObjectHideFlags: 0
@@ -17301,6 +18080,7 @@ GameObject:
   - component: {fileID: 2049364961}
   - component: {fileID: 2049364962}
   - component: {fileID: 2049364965}
+  - component: {fileID: 2049364966}
   m_Layer: 0
   m_Name: PlanterRepairRoot
   m_TagString: Untagged
@@ -17568,6 +18348,26 @@ MonoBehaviour:
   cameraBrain: {fileID: 389037720}
   movement: {fileID: 186006093}
   inputs: {fileID: 186006092}
+--- !u!114 &2049364966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2049364946}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &2050540475
 GameObject:
   m_ObjectHideFlags: 0
@@ -18070,6 +18870,7 @@ GameObject:
   - component: {fileID: 2112145855}
   - component: {fileID: 2112145857}
   - component: {fileID: 2112145856}
+  - component: {fileID: 2112145858}
   m_Layer: 0
   m_Name: BooksRight
   m_TagString: Untagged
@@ -18136,6 +18937,26 @@ MonoBehaviour:
   shortcut: 0
   open: 0
   duration: 0.55
+--- !u!114 &2112145858
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2112145854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!65 &2112188350
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -19043,3 +19864,4 @@ SceneRoots:
   - {fileID: 2049364953}
   - {fileID: 191119994}
   - {fileID: 592386178}
+  - {fileID: 1494833161}

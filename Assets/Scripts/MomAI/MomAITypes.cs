@@ -7,21 +7,51 @@ namespace MomsComing.MomAI
     // 규칙의 근거는 jam/MOM_AI.md, 값의 근거는 jam/MOM_AI_DATA.md다.
 
     /// <summary>엄마가 품을 수 있는 의문</summary>
-    /// <remarks>Plant와 TallPot은 끝까지 묻는 의문이다. 설명으로 풀리지 않고 고백해야만 끝난다.</remarks>
-    public enum IssueId { Pot, Plant, Glue, Color, Veranda, Stucky, Shards, TallPot }
+    /// <remarks>Plant와 ReplantedPot은 끝까지 묻는 의문이다. 설명으로 풀리지 않고 고백해야만 끝난다.</remarks>
+    public enum IssueId { Pot, Plant, Glue, Color, Veranda, Pilea, Shards, ReplantedPot }
 
     /// <summary>엄마가 직접 보고 기억한 관찰. 실제 상태가 아니라 엄마 눈에 보인 것만 담는다.</summary>
     public enum Obs
     {
         PotBroken, PotMissing, MonsteraFloor, FurAtPot, Soil, PlantOff,
         Glue, ColorOff, PaintBack, ColorOkBack,
-        VerandaEmpty, SquareSoilGone, TallPotPlanted, StuckyFound, ShardsFound, ShardsWorkbench, SofaClear, TrashClear,
-        VacuumNearPot, VacuumDocked, VacuumRan, VacuumNeverRan, WindowOpen, WindowClosed, RoomChilly, ToyNearPot, ToyInBasket,
-        Money
+        VerandaEmpty, SoilPotPlanted, PileaFound, ShardsFound, ShardsWorkbench, SofaClear, TrashClear, ShardsByVacuum,
+        VacuumNearPot, VacuumDocked, VacuumRan, VacuumNeverRan, WindowOpen, WindowClosed, RoomChilly, ToyNearPot, ToyInBasket
     }
 
     /// <summary>엄마가 보거나 뒤질 수 있는 자리</summary>
-    public enum Place { Entrance, LivingRoom, PotBack, Veranda, Sofa, TrashCan, Vacuum }
+    public enum Place { Entrance, LivingRoom, PotBack, Veranda, Sofa, TrashCan, Vacuum, LaundryBasket }
+
+    /// <summary>단서가 없을 때 엄마가 하는 일상 루틴 단계</summary>
+    /// <summary>엄마가 귀가해서 할 일. LaundryBasket은 "빨래 걷어 놨어"라는 말을 듣고 바구니를 보러 가는 단계다.</summary>
+    public enum RoutineStep { Entrance, LivingRoom, Clean, Laundry, LaundryBasket }
+
+    /// <summary>엄마 행동의 종류. MOM_AI_DATA.md "엄마 행동과 장소"의 행동 이름을 따른다.</summary>
+    public enum MomActionKind { MoveTo, Inspect, Search, ResumeRoutine, RunVacuum }
+
+    /// <summary>엄마 캐릭터가 실제로 수행할 행동 하나. 판정 코드가 정하고 실행 레이어가 재생한다.</summary>
+    public readonly struct MomAction
+    {
+        public readonly MomActionKind Kind;
+        public readonly Place Place;
+        /// <summary>루틴 단계로 간 것이면 그 단계, 확인 방문이면 null</summary>
+        public readonly RoutineStep? Routine;
+        /// <summary>도착해서 빨래를 걷는다 (루틴이거나 확인하러 간 김에)</summary>
+        public readonly bool CollectLaundry;
+        /// <summary>어떤 의문 때문에 확인하러 왔는지. 루틴이면 null</summary>
+        public readonly IssueId? Issue;
+
+        public MomAction(MomActionKind kind, Place place, RoutineStep? routine, bool collectLaundry, IssueId? issue)
+        {
+            Kind = kind;
+            Place = place;
+            Routine = routine;
+            CollectLaundry = collectLaundry;
+            Issue = issue;
+        }
+
+        public override string ToString() => $"{Kind} {Place}" + (CollectLaundry ? " +laundry" : "");
+    }
 
     public enum Relation { WasAt, IsAt, Saw, Near, Did, Caused, LookedLike, ReactedTo }
     public enum When { BeforeBreak, AtBreak, AfterBreak, WhileMomOut, Now, Unknown }
@@ -110,7 +140,7 @@ namespace MomsComing.MomAI
         public const string Break = "break";
         public const string Hide = "hide";
         public const string Pot = "living_room_table_pot";
-        public const string RoundPot = "veranda_pot_round";
+        public const string ClayPot = "veranda_pot_clay";
         public const string Monstera = "plant_monstera";
         public const string Veranda = "veranda";
         public const string VerandaShelf = "veranda_shelf";
@@ -123,6 +153,7 @@ namespace MomsComing.MomAI
         public const string Bird = "bird";
         public const string Wind = "wind";
         public const string CloseWindow = "close_window";
+        public const string TakeLaundry = "take_laundry";
         public const string CatToy = "cat_toy";
     }
 }

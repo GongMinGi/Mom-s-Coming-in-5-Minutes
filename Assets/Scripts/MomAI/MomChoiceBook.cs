@@ -60,7 +60,7 @@ namespace MomsComing.MomAI
                     break;
                 case IssueId.Color:
                     yield return A("햇빛 때문에 그래. 뒤쪽도 봐 봐.", C(Vocab.Pot, Relation.LookedLike, Vocab.Normal, When.Now));
-                    yield return A("베란다 화분이랑 헷갈렸나 봐. 그건 지금도 밖에 있어.", C(Vocab.RoundPot, Relation.IsAt, Vocab.VerandaShelf, When.Now));
+                    yield return A("베란다 화분이랑 헷갈렸나 봐. 그건 지금도 밖에 있어.", C(Vocab.ClayPot, Relation.IsAt, Vocab.VerandaShelf, When.Now));
                     yield return A("아까 베란다 화분에 물 줬어.", C(Vocab.Player, Relation.Did, "water", When.WhileMomOut));
                     yield return DontKnow;
                     yield return ConfessRepair;
@@ -73,19 +73,19 @@ namespace MomsComing.MomAI
                     break;
                 case IssueId.Veranda:
                     yield return A("고양이가 떨어뜨려서 치웠어.", C(Vocab.Cat, Relation.Caused, Vocab.Break, When.WhileMomOut));
-                    yield return A("화분 흙 갈아 주려고 뺐어.", C(Vocab.Player, Relation.Did, "fill_soil", When.WhileMomOut));
+                    yield return A("분위기 바꾸려고 다른 데로 옮겼어.", C(Vocab.Player, Relation.Did, "move", When.WhileMomOut));
                     yield return DontKnow;
                     yield return ConfessRepair;
                     break;
-                case IssueId.Stucky:
+                case IssueId.Pilea:
                     yield return A("다른 화분에 옮겨 심으려고 했어.", C(Vocab.Player, Relation.Did, "uproot", When.WhileMomOut));
                     yield return A("고양이가 파헤쳤나 봐.", C(Vocab.Cat, Relation.Did, "uproot", When.WhileMomOut, ClaimValue.Yes, Certainty.Guess));
                     yield return DontKnow;
                     yield return ConfessHide;
                     break;
-                case IssueId.TallPot:
-                    yield return A("스투키 분갈이 해 준 거야. 그 화분이 더 넓어서.", C(Vocab.Player, Relation.Did, "replant", When.WhileMomOut));
-                    yield return A("원래 거기 심겨 있었어.", C("veranda_pot_tall", Relation.LookedLike, Vocab.Normal, When.BeforeBreak));
+                case IssueId.ReplantedPot:
+                    yield return A("필레아 분갈이 해 준 거야. 그 화분이 더 넓어서.", C(Vocab.Player, Relation.Did, "replant", When.WhileMomOut));
+                    yield return A("원래 거기 심겨 있었어.", C("veranda_soil_pots", Relation.LookedLike, Vocab.Normal, When.BeforeBreak));
                     yield return DontKnow;
                     yield return ConfessBreak;
                     break;
@@ -133,10 +133,11 @@ namespace MomsComing.MomAI
                 case IssueId.Glue: return "여기 뭐 붙였어? 아직 끈적거리는데.";
                 case IssueId.Color: return "얘가 원래 이런 색이었나?";
                 case IssueId.Veranda:
-                    return s.Has(Obs.VerandaEmpty) ? "여기 있던 화분 어디 갔어?" : "이 화분 흙은 어디 갔어?";
-                case IssueId.Stucky: return "스투키가 왜 여기 뽑혀 있어?!";
-                case IssueId.Shards: return "깨진 게 왜 여기 들어가 있지?";
-                case IssueId.TallPot: return "어? 이 화분에 언제 스투키를 심었지?";
+                    return "여기 있던 화분 어디 갔어?";
+                case IssueId.Pilea: return "필레아가 왜 여기 뽑혀 있어?!";
+                case IssueId.Shards:
+                    return s.Has(Obs.ShardsByVacuum) ? "이거 뭐야? 청소기가 소파 밑에서 화분 조각을 끌고 나왔는데?" : "깨진 게 왜 여기 들어가 있지?";
+                case IssueId.ReplantedPot: return "어? 이 화분에 언제 필레아를 심었지?";
                 default: return "…";
             }
         }
@@ -187,7 +188,7 @@ namespace MomsComing.MomAI
             if (lastWasGuess) return SawItLine;
             // 다른 식물이 심긴 화분은 엄마가 납득할 때까지 같은 걸 계속 묻는다.
             if (issue == IssueId.Plant) return "그러니까 엄마 화분에 왜 다른 게 심겨 있냐고. 똑바로 말해.";
-            if (issue == IssueId.TallPot) return "그러니까 스투키가 왜 이 화분에 들어가 있냐고.";
+            if (issue == IssueId.ReplantedPot) return "그러니까 필레아가 왜 이 화분에 들어가 있냐고.";
             if (issue == IssueId.Pot && s.Has(Obs.PotBroken))
             {
                 if (s.Has(Obs.FurAtPot) && s.TriggerConfirmed) return "그럼 나왔을 때 고양이는 어디 있었어?";

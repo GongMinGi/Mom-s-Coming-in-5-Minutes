@@ -52,13 +52,13 @@ namespace MomsComing.MomAI
             { "living_room", "living_room_table", "veranda", "veranda_shelf", "sofa", "trash_can", "player_room", "kitchen" };
         static readonly string[] Things =
         {
-            "living_room_table_pot", "veranda_pot_round", "veranda_pot_square", "veranda_pot_tall", "plant_monstera",
-            "plant_stucky", "plant_succulent", "pot_shards", "soil", "cat_fur", "laundry", "dad_money",
+            "living_room_table_pot", "veranda_pot_clay", "veranda_soil_pots", "plant_monstera",
+            "plant_pilea", "pot_shards", "soil", "cat_fur", "laundry",
             "robot_vacuum", "living_room_window", "cat_toy", "bird", "wind"
         };
         static readonly string[] Events = { "break" };
         static readonly string[] Actions =
-            { "water", "paint", "glue", "sweep", "hide", "move", "take_laundry", "uproot", "replant", "fill_soil", "open_money", "close_window" };
+            { "water", "paint", "glue", "sweep", "hide", "move", "take_laundry", "uproot", "replant", "close_window" };
         static readonly string[] States = { "normal", "color_changed", "glue_trace", "cracked", "plant_changed" };
         static readonly string[] People = { "player", "cat", "mom", "dad", "someone_else" };
 
@@ -100,11 +100,11 @@ namespace MomsComing.MomAI
                 case Obs.ColorOff: return "화분 색이 평소보다 조금 어색하다";
                 case Obs.PaintBack: return "화분 뒷면에 덧칠한 자국이 있다";
                 case Obs.ColorOkBack: return "화분 뒷면까지 원래 색과 같다";
-                case Obs.VerandaEmpty: return "베란다 선반의 둥근 화분 자리가 비어 있다";
-                case Obs.SquareSoilGone: return "베란다 사각 화분의 흙이 비어 있다";
-                case Obs.TallPotPlanted: return "비어 있던 베란다 길쭉 화분에 스투키가 심겨 있다";
-                case Obs.StuckyFound: return "뿌리가 상한 스투키가 뽑힌 채 있다";
+                case Obs.VerandaEmpty: return "베란다에 있던 필레아 테라코타 화분이 없다";
+                case Obs.SoilPotPlanted: return "흙만 있던 베란다 화분에 필레아가 심겨 있다";
+                case Obs.PileaFound: return "뿌리가 상한 필레아가 뽑힌 채 있다";
                 case Obs.ShardsFound: return "숨겨 둔 화분 조각이 있다";
+                case Obs.ShardsByVacuum: return "엄마가 돌린 로봇 청소기가 소파 밑에서 화분 조각을 끌고 나왔다";
                 case Obs.ShardsWorkbench: return "아이 책상에 조립하다 만 화분 조각이 있다";
                 case Obs.SofaClear: return "소파 밑에 아무것도 없다";
                 case Obs.TrashClear: return "쓰레기통에 이상한 것이 없다";
@@ -117,7 +117,6 @@ namespace MomsComing.MomAI
                 case Obs.RoomChilly: return "창문은 닫혀 있지만 거실 공기가 서늘하다";
                 case Obs.ToyNearPot: return "고양이 장난감이 화분 근처에 있다";
                 case Obs.ToyInBasket: return "고양이 장난감이 바구니에 있다";
-                case Obs.Money: return "화분 밑에 두툼한 봉투가 있다";
                 default: return obs.ToString();
             }
         }
@@ -138,8 +137,10 @@ namespace MomsComing.MomAI
         /// <summary>엄마가 아는 우리 집 물건. 이 밖의 물건을 대면 "그게 어딨어?" 하고 되묻는다. 집이 바뀌면 같이 고친다.</summary>
         public static readonly string[] HouseThings =
         {
-            "거실 화분", "둥근 화분", "몬스테라", "스투키", "소파", "쓰레기통", "빨래 바구니", "빨래", "창문", "커튼",
-            "베란다", "로봇청소기", "고양이", "고양이 장난감", "식탁", "TV", "현관", "신발장"
+            "거실 화분", "테라코타 화분", "청록 화분", "아이보리 화분", "몬스테라", "필레아", "소파", "쓰레기통", "빨래 바구니", "빨래", "창문", "커튼",
+            "베란다", "로봇청소기", "고양이", "고양이 장난감", "식탁", "TV", "현관", "신발장",
+            "캣타워", "고양이 방석", "고양이 화장실", "고양이 간식", "TV장", "창턱", "화분 탁자",
+            "아이 방", "책상", "책", "빗자루", "쓰레받기"
         };
 
         public static string Instructions(MomConversation conv)
@@ -189,13 +190,14 @@ namespace MomsComing.MomAI
             AppendSituation(sb, conv);
             AppendHistory(sb, conv, conv.Log.Count);
             sb.AppendLine("- 지금 묻는 질문: " + (q?.Line ?? ""));
+            sb.AppendLine("- 아이가 빨래를 이미 걷었다고 하면 {subject: player, relation: did, object: take_laundry, when: while_mom_out}으로 뽑는다.");
             return sb.ToString();
         }
 
         static void AppendSituation(StringBuilder sb, MomConversation conv)
         {
             sb.AppendLine("현재 상황");
-            sb.AppendLine("- 엄마의 기억: 나갈 때 거실 테이블에 빨간 둥근 화분(몬스테라)이 있었다. 베란다 선반에는 갈색 둥근 화분(스투키), 흙만 든 사각 화분, 빈 길쭉 화분이 있었다. 빨래는 베란다에 널려 있었다.");
+            sb.AppendLine("- 엄마의 기억: 나갈 때 거실 테이블에 테라코타 화분(몬스테라)이 있었다. 베란다 선반에는 필레아를 심은 테라코타 화분과 흙만 든 화분 몇 개가 있었다. 흙 화분의 개수와 자리는 정확히 기억하지 못한다. 빨래는 베란다에 널려 있었다.");
             sb.AppendLine("- 엄마가 본 것:");
             foreach (var obs in conv.Suspicion.Seen) sb.AppendLine("  - " + Sentence(obs));
             sb.AppendLine("- 아이가 이전에 한 말:");

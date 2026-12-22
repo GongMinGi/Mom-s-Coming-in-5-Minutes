@@ -34,7 +34,9 @@ namespace MomsComing.MomAI
         private readonly Queue<string> subtitles = new Queue<string>();
         private MomConversation conversation;
         private MomHouseState house;
-        private MomWalker walker;
+        private MomActionDirector director;
+        private Question gesturedQuestion;
+        private bool finishPlayed;
         private int initialSuspicion;
         private int generation;
         private int lastQueuedLog;
@@ -92,12 +94,21 @@ namespace MomsComing.MomAI
         }
 
         /// <summary>Set the immutable arrival snapshot. Calling this does not start or reload the AI.</summary>
-        public void Configure(MomHouseState snapshot, int suspicion, MomWalker momWalker = null)
+        public void Configure(MomHouseState snapshot, int suspicion)
         {
             if (active) throw new InvalidOperationException("The conversation has already started.");
             house = JsonUtility.FromJson<MomHouseState>(JsonUtility.ToJson(snapshot ?? new MomHouseState()));
             initialSuspicion = Mathf.Max(0, suspicion);
-            walker = momWalker;
+        }
+
+        /// <summary>
+        /// 엄마 캐릭터의 행동 재생기. 대화 시작 전에 넣으면 엄마가 확인 방문과 루틴을 직접 걸어가서 한다.
+        /// 넣지 않으면 확인 결과가 바로 반영된다.
+        /// </summary>
+        public void SetDirector(MomActionDirector momDirector)
+        {
+            if (active) throw new InvalidOperationException("The conversation has already started.");
+            director = momDirector;
         }
 
         /// <summary>Ask for a runtime-only key. No key is serialized, saved, or written to the log.</summary>
@@ -164,7 +175,8 @@ namespace MomsComing.MomAI
             var ruleCopy = JsonUtility.FromJson<MomRules>(JsonUtility.ToJson(rules));
             conversation = new MomConversation(house ?? new MomHouseState(), ruleCopy)
             {
-                WaitForVisits = walker != null
+                WaitForVisits = director != null,
+                GreetedAtDoor = director != null
             };
             conversation.Suspicion.SetInitialSuspicion(initialSuspicion);
             active = true;
@@ -172,6 +184,8 @@ namespace MomsComing.MomAI
             beginRequested = false;
             keyPrompt = false;
             endingReported = false;
+            finishPlayed = false;
+            gesturedQuestion = null;
             subtitles.Clear();
             lastQueuedLog = 0;
             draft = status = subtitle = "";
@@ -220,20 +234,7 @@ namespace MomsComing.MomAI
                 subtitleUntil = Time.unscaledTime + Mathf.Clamp(subtitle.Length * 0.065f, 2.2f, 6.5f);
             }
 
-            // Wait until the line announcing an inspection has been shown before sending Mom away.
-            if (!client.Busy && subtitles.Count == 0 && Time.unscaledTime >= subtitleUntil
-                && !keyPrompt && conversation.IsWaitingForVisit && walker != null && !walker.IsWalking)
-            {
-                var conv = conversation;
-                int sentGeneration = generation;
-                walker.GoTo(conv.PendingVisit.Value, () =>
-                {
-                    if (sentGeneration != generation || conversation != conv || !conv.IsWaitingForVisit) return;
-                    int from = conv.Log.Count;
-                    conv.Arrived();
-                    RewriteAndPresent(from);
-                });
-            }
+            DirectMom();
 
             if (retry && !client.Busy && CanSend)
             {
@@ -257,7 +258,40 @@ namespace MomsComing.MomAI
 
         private bool CanType => active && apiReady && !keyPrompt && conversation != null
             && conversation.Current != null && conversation.Ending == Ending.None && !conversation.IsWaitingForVisit;
-        private bool CanSend => CanType && !client.Busy && subtitles.Count == 0;
+        private bool CanSend => CanType && !client.Busy && subtitles.Count == 0 && (director == null || !director.Busy);
+
+        /// <summary>판정이 정한 엄마 행동을 캐릭터에게 맡긴다. 한 번에 하나씩, 앞선 대사가 다 나온 뒤에 움직인다.</summary>
+        private void DirectMom()
+        {
+            if (director == null || director.Busy || keyPrompt || client.Busy) return;
+            var conv = conversation;
+            if (conv.Ending != Ending.None)
+            {
+                if (!finishPlayed && subtitles.Count == 0)
+                {
+                    finishPlayed = true;
+                    director.Finish(conv.Ending, conv.Tone);
+                }
+                return;
+            }
+            if (conv.Current != null && conv.Current != gesturedQuestion)
+            {
+                gesturedQuestion = conv.Current;
+                director.Ask(conv.Current.Issue, conv.Tone, conv.Warned);
+                return;
+            }
+            // 확인하러 간다는 대사가 다 나온 뒤에 출발한다.
+            if (!(conv.PendingAction is MomAction action) || subtitles.Count > 0 || Time.unscaledTime < subtitleUntil) return;
+            int sentGeneration = generation;
+            director.Perform(action, () =>
+            {
+                if (sentGeneration != generation || conversation != conv || !conv.IsWaitingForVisit) return Array.Empty<Obs>();
+                int from = conv.Log.Count;
+                var seen = conv.Arrived();
+                RewriteAndPresent(from);
+                return seen;
+            });
+        }
 
         private void LoadAI()
         {
@@ -526,7 +560,8 @@ namespace MomsComing.MomAI
             GUI.enabled = CanType;
             GUI.SetNextControlName(ChatControl);
             draft = GUI.TextField(input, draft, MomAIProtocol.MaxInputLength, field);
-            if (draft.Length == 0)
+            // IME composition (e.g. the first Hangul jamo) is not in draft yet, so hide the hint while composing.
+            if (draft.Length == 0 && !(IsComposing && GUI.GetNameOfFocusedControl() == ChatControl))
             {
                 string placeholder = conversation.Ending != Ending.None ? "대화가 끝났어요"
                     : "대화를 입력하세요…";

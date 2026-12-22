@@ -26,6 +26,8 @@ namespace MomsComing.MomAI
         public Vector3 momInsidePosition = new Vector3(0, 0, 0);
         [Min(.1f)] public float walkSpeed = 1.15f;
         public bool promptApiKeyOnStart = true;
+        [Tooltip("엄마가 확인 방문과 루틴을 직접 걸어가서 하고, 플레이어 시점이 따라간다. 끄면 대사로만 처리한다.")]
+        public bool momActsInHouse = true;
         public bool showTestingControls = true;
         public PlanterCountdown countdown = new PlanterCountdown();
 
@@ -149,7 +151,8 @@ namespace MomsComing.MomAI
                 inward = Vector3.ProjectOnPlane(planters.table.position - threshold, Vector3.up).normalized;
             playerWaitingPosition = threshold + inward * 2.8f;
             momOutsidePosition = threshold - inward * 1.25f;
-            momInsidePosition = threshold + inward * .85f;
+            // 문짝이 닫힐 때 쓸고 지나가는 범위(문 폭) 밖까지 들어와 선다.
+            momInsidePosition = threshold + inward * 1.5f;
         }
 
         /// <summary>Available from F9, the on-screen button, UnityEvents and the component context menu.</summary>
@@ -199,7 +202,7 @@ namespace MomsComing.MomAI
                     carried.enabled = false;
                 }
             camera.orthographic = false;
-            Vector3 eye = playerWaitingPosition + Vector3.up * 1.55f;
+            Vector3 eye = playerWaitingPosition + Vector3.up * 1.15f; // 아이 눈높이
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(door + Vector3.up * 1.45f - eye));
             Physics.SyncTransforms();
             StartCoroutine(EnterHouse());
@@ -239,12 +242,41 @@ namespace MomsComing.MomAI
                     220f * Time.unscaledDeltaTime);
                 yield return null;
             }
-            // The supplied controller has no idle state: its standing gesture settles at its last pose.
-            if (animator) animator.CrossFadeInFixedTime(FinalSuspicion >= 50 ? "AngryPoint" : "Threatening", .2f);
+            // 귀가 인사는 편하게 선 자세로 한다. 목 긋기(Threatening)는 위협·분노 때만 쓴다.
+            if (animator) new MomAnimatorBridge(animator).Play(MomPose.Idle);
+            // 엄마가 문 앞을 완전히 벗어나고 돌아선 다음에 문을 닫는다.
+            yield return new WaitForSecondsRealtime(.3f);
             entrance.Close();
+            while (entrance.IsMoving) yield return null;
             MomEntered = true;
+            if (momActsInHouse) dialogue.SetDirector(CreateDirector());
             yield return new WaitForSecondsRealtime(.45f);
             dialogue.BeginConversation();
+        }
+
+        /// <summary>엄마가 직접 걸어가서 확인하게 하고, 플레이어 시점이 엄마를 따라가게 한다.</summary>
+        MomActionDirector CreateDirector()
+        {
+            if (!mom.GetComponent<MomWalker>()) mom.AddComponent<MomWalker>();
+            var director = mom.GetComponent<MomActionDirector>();
+            if (!director) director = mom.AddComponent<MomActionDirector>();
+            ItemReceiver basket = null, trash = null;
+            foreach (var receiver in FindObjectsByType<ItemReceiver>(FindObjectsSortMode.None))
+            {
+                if (receiver.Kind == ReceiverKind.LaundryBasket) basket = receiver;
+                else if (receiver.Kind == ReceiverKind.TrashBin) trash = receiver;
+            }
+            director.Setup(new MomActionDirector.House
+            {
+                planters = planters,
+                repair = repair,
+                openings = openings,
+                household = repair.house,
+                vacuum = vacuum,
+                laundryBasket = basket,
+                trashBin = trash
+            }, repair.house.viewCamera, playerWaitingPosition);
+            return director;
         }
 
         void PauseForKey(bool value)

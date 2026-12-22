@@ -33,6 +33,18 @@ namespace Home
         [SerializeField] Entry[] items = Array.Empty<Entry>();
         internal System.Collections.Generic.IReadOnlyList<Entry> Entries => items;
 
+        /// <summary>아직 쓰레기통이나 쓰레받기에 들어가지 않은 쓰레기 개수 (빨래는 세지 않는다)</summary>
+        public int LooseTrashCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var entry in items)
+                    if (entry.shape != Shape.FoldedClothes && entry.owner == null) count++;
+                return count;
+            }
+        }
+
         /// <summary>Resolve the actual scene object or one of its children, including inactive ones.</summary>
         public bool TryGetId(Transform source, out HouseholdItemId id)
         {

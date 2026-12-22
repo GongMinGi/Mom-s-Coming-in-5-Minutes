@@ -308,6 +308,36 @@ namespace Home
             return true;
         }
 
+        /// <summary>
+        /// Takes every garment still hanging on the rack, as Mom does on her routine, and hides it.
+        /// Returns the ids so the caller can store them in the laundry basket.
+        /// </summary>
+        public List<HouseholdItemId> TakeHangingLaundry()
+        {
+            var taken = new List<HouseholdItemId>();
+            foreach (var slot in hangers)
+            {
+                if (slot.garment == null) continue;
+                taken.Add(slot.garment.id);
+                slot.garment.source.gameObject.SetActive(false);
+                slot.SetGarment(null);
+            }
+            if (taken.Count > 0) ClearFocus();
+            return taken;
+        }
+
+        /// <summary>World position of the drying rack, or null when the house has no hangers.</summary>
+        public Vector3? RackPosition
+        {
+            get
+            {
+                if (hangers == null || hangers.Length == 0) return null;
+                var sum = Vector3.zero;
+                foreach (var slot in hangers) sum += slot.hook.position;
+                return sum / hangers.Length;
+            }
+        }
+
         void Carry(Transform item, Vector3 position, Vector3 angles, float size, float height)
         {
             // Keep both tools within the view on narrower displays.

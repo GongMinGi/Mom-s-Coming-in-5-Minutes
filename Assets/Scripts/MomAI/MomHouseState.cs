@@ -26,9 +26,14 @@ namespace MomsComing.MomAI
     public enum VacuumPlace { Docked, NearPot, Elsewhere }
     public enum ToyPlace { Basket, NearPot, Elsewhere }
     public enum MonsteraPlace { InLivingRoomPot, Floor, Veranda, Hidden }
-    public enum StuckyPlace { InRoundPot, LivingRoomFloor, Sofa, TrashCan, PlayerRoom, TallPot }
-    public enum ShardsPlace { None, Floor, Sofa, TrashCan, Workbench }
-    public enum MoneyPlace { Hidden, ExposedOnVeranda, LivingRoomTable }
+    /// <summary>
+    /// 필레아가 있는 곳. 뽑은 식물은 내려놓을 수 없으므로 숨긴 곳(소파, 쓰레기통, 아이 방)은 엄마가 생각하지 않는다.
+    /// InHand: 아이가 뽑아 들고 있다(거실에서 보인다). SoilPot: 베란다 흙 화분에 옮겨 심었다.
+    /// LivingRoomPot: 거실 탁자 화분에 심었다(거실에서 PlantOff로 보인다).
+    /// </summary>
+    public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot }
+    /// <summary>깨진 조각이 있는 곳. 쓰레기통에 버리는 기능은 없으므로 엄마도 생각하지 않는다.</summary>
+    public enum ShardsPlace { None, Floor, Sofa, Workbench }
 
     /// <summary>
     /// 엄마가 귀가한 순간 집의 실제 상태. Unity만 읽고 AI에는 보내지 않는다.
@@ -54,11 +59,13 @@ namespace MomsComing.MomAI
         public bool windowWasOpened;
         public ToyPlace toy = ToyPlace.Basket;
 
-        public bool roundPotOnShelf = true;
-        public bool squareSoilUsed;
-        public StuckyPlace stucky = StuckyPlace.InRoundPot;
+        public bool clayPotOnShelf = true;
+        public PileaPlace pilea = PileaPlace.InClayPot;
         public bool laundryHanging = true;
-        public MoneyPlace money = MoneyPlace.Hidden;
+        // 거실 빨래 바구니에 빨래가 들어 있는지. "빨래 걷어 놨어"라고 하면 엄마가 여기를 본다.
+        public bool laundryInBasket;
+        // 거실에 아직 치우지 않은 쓰레기 개수. 흙이나 쓰레기가 있으면 엄마가 청소기를 돌린다.
+        public int looseTrash;
 
         public bool playerRoomDoorOpen;
         public bool workbenchHasPieces;
@@ -96,11 +103,9 @@ namespace MomsComing.MomAI
                     break;
 
                 case Place.Veranda:
-                    if (!h.roundPotOnShelf) seen.Add(Obs.VerandaEmpty);
-                    if (h.squareSoilUsed) seen.Add(Obs.SquareSoilGone);
-                    // 비어 있던 길쭉 화분에 식물이 있으면 엄마는 반드시 알아챈다.
-                    if (h.stucky == StuckyPlace.TallPot) seen.Add(Obs.TallPotPlanted);
-                    if (h.money == MoneyPlace.ExposedOnVeranda) seen.Add(Obs.Money);
+                    if (!h.clayPotOnShelf) seen.Add(Obs.VerandaEmpty);
+                    // 흙만 있던 화분에 필레아가 옮겨 심겨 있으면 엄마는 반드시 알아챈다.
+                    if (h.pilea == PileaPlace.SoilPot) seen.Add(Obs.SoilPotPlanted);
                     break;
 
                 case Place.Vacuum:
@@ -109,11 +114,12 @@ namespace MomsComing.MomAI
                     break;
 
                 case Place.Sofa:
-                    SeeHidingSpot(h, ShardsPlace.Sofa, StuckyPlace.Sofa, Obs.SofaClear, seen);
+                    seen.Add(h.shards == ShardsPlace.Sofa ? Obs.ShardsFound : Obs.SofaClear);
                     break;
 
                 case Place.TrashCan:
-                    SeeHidingSpot(h, ShardsPlace.TrashCan, StuckyPlace.TrashCan, Obs.TrashClear, seen);
+                    // 쓰레기통에는 아무것도 버릴 수 없다. "버렸다"는 말은 가 보면 거짓으로 드러난다.
+                    seen.Add(Obs.TrashClear);
                     break;
             }
             return seen;
@@ -126,8 +132,6 @@ namespace MomsComing.MomAI
             foreach (Place place in Enum.GetValues(typeof(Place)))
                 foreach (var obs in See(h, place))
                     if (!all.Contains(obs)) all.Add(obs);
-            if (h.stucky != StuckyPlace.InRoundPot && h.stucky != StuckyPlace.TallPot && !all.Contains(Obs.StuckyFound))
-                all.Add(Obs.StuckyFound);
             if ((h.shards == ShardsPlace.Workbench || h.workbenchHasPieces) && !all.Contains(Obs.ShardsWorkbench))
                 all.Add(Obs.ShardsWorkbench);
             return all;
@@ -157,7 +161,7 @@ namespace MomsComing.MomAI
             if ((h.pot == PotCondition.Broken || h.pot == PotCondition.Missing) && h.monstera == MonsteraPlace.Floor)
                 seen.Add(Obs.MonsteraFloor);
             if (h.soilOnFloor) seen.Add(Obs.Soil);
-            if (h.stucky == StuckyPlace.LivingRoomFloor) seen.Add(Obs.StuckyFound);
+            if (h.pilea == PileaPlace.InHand) seen.Add(Obs.PileaFound);
             if (h.furAtPot) seen.Add(Obs.FurAtPot);
 
             if (h.vacuum == VacuumPlace.NearPot) seen.Add(Obs.VacuumNearPot);
@@ -167,15 +171,7 @@ namespace MomsComing.MomAI
             if (h.toy == ToyPlace.NearPot) seen.Add(Obs.ToyNearPot);
             else if (h.toy == ToyPlace.Basket) seen.Add(Obs.ToyInBasket);
 
-            if (h.money == MoneyPlace.LivingRoomTable) seen.Add(Obs.Money);
         }
 
-        private static void SeeHidingSpot(MomHouseState h, ShardsPlace shardsHere, StuckyPlace stuckyHere,
-            Obs clear, List<Obs> seen)
-        {
-            if (h.shards == shardsHere) seen.Add(Obs.ShardsFound);
-            if (h.stucky == stuckyHere) seen.Add(Obs.StuckyFound);
-            if (seen.Count == 0) seen.Add(clear);
-        }
     }
 }

@@ -10,8 +10,6 @@ namespace MomsComing.MomAI
     /// </summary>
     public sealed class MomConversation
     {
-        private enum RoutineStep { Entrance, LivingRoom, Laundry }
-
         private sealed class Check
         {
             public Place Place;
@@ -23,7 +21,7 @@ namespace MomsComing.MomAI
 
         private readonly MomHouseState truth;
         private readonly MomRules rules;
-        private readonly Queue<RoutineStep> routine = new Queue<RoutineStep>();
+        private Queue<RoutineStep> routine = new Queue<RoutineStep>();
         private readonly Queue<Check> checks = new Queue<Check>();
         private readonly HashSet<Place> checkedPlaces = new HashSet<Place>();
         private readonly List<Claim> claims = new List<Claim>();
@@ -49,11 +47,13 @@ namespace MomsComing.MomAI
         public Question Current { get; private set; }
         public Ending Ending { get; private set; }
         public bool Confessed { get; private set; }
-        public bool MoneyFound { get; private set; }
         public IReadOnlyList<string> Log => log;
         public IReadOnlyList<Claim> Claims => claims;
         public int Total => Suspicion.Total;
         public Tone Tone => Suspicion.Tone;
+
+        /// <summary>마지막 대답에 엄마가 경고했는지(버릇없음, "한 번만 더 말 돌려 봐"). 몸짓과 표정이 위협으로 바뀐다.</summary>
+        public bool Warned { get; private set; }
         public Verdict LastVerdict { get; private set; }
 
         /// <summary>
@@ -61,15 +61,38 @@ namespace MomsComing.MomAI
         /// 엄마 캐릭터가 도착하면 <see cref="Arrived"/>를 불러 이어 간다. 끄면 지금처럼 바로 결과가 나온다.
         /// </summary>
         public bool WaitForVisits { get; set; }
+        /// <summary>현관에 들어오며 이미 인사했으면 대화에서 다시 인사하지 않는다 (집 장면).</summary>
+        public bool GreetedAtDoor { get; set; }
 
         /// <summary>엄마가 걸어가서 확인해야 하는 곳. null이면 기다리는 방문이 없다.</summary>
         public Place? PendingVisit { get; private set; }
 
         public bool IsWaitingForVisit => PendingVisit.HasValue;
 
-        // 도착하면 이어 할 일: 확인 방문이나 빨래 걷기 중 하나다.
+        /// <summary>
+        /// 엄마 캐릭터가 지금 해야 할 행동. 어디로 가서 무엇을 하는지 실행 레이어(MomActionDirector)가 읽는다.
+        /// 판정에는 쓰지 않는다.
+        /// </summary>
+        public MomAction? PendingAction
+        {
+            get
+            {
+                if (!PendingVisit.HasValue) return null;
+                var place = PendingVisit.Value;
+                bool laundry = pendingRoutine == RoutineStep.Laundry
+                    || (place == Place.Veranda && pendingCheck != null && routine.Contains(RoutineStep.Laundry));
+                var kind = pendingRoutine == RoutineStep.Clean ? MomActionKind.RunVacuum
+                    : laundry ? MomActionKind.ResumeRoutine
+                    : place == Place.Sofa || place == Place.TrashCan ? MomActionKind.Search
+                    : place == Place.Veranda ? MomActionKind.MoveTo
+                    : MomActionKind.Inspect;
+                return new MomAction(kind, place, pendingRoutine, laundry, pendingCheck?.Issue);
+            }
+        }
+
+        // 도착하면 이어 할 일: 확인 방문이나 루틴 한 단계 중 하나다.
         private Check pendingCheck;
-        private bool pendingLaundry;
+        private RoutineStep? pendingRoutine;
 
         /// <summary>00:00 귀가. 첫 질문이 나오거나 엔딩이 날 때까지 진행한다.</summary>
         public void Start()
@@ -78,8 +101,10 @@ namespace MomsComing.MomAI
                 throw new InvalidOperationException("Already started.");
             routine.Enqueue(RoutineStep.Entrance);
             routine.Enqueue(RoutineStep.LivingRoom);
-            if (truth.laundryHanging) routine.Enqueue(RoutineStep.Laundry);
-            Say("(현관 문이 열린다) 엄마 왔다~");
+            routine.Enqueue(RoutineStep.Clean);
+            // 엄마는 나갈 때 빨래가 널려 있던 걸 기억한다. 이미 걷혀 있어도 가 보기 전에는 모른다.
+            routine.Enqueue(RoutineStep.Laundry);
+            if (!GreetedAtDoor) Say("(현관 문이 열린다) 엄마 왔다~");
             Advance();
         }
 
@@ -88,7 +113,9 @@ namespace MomsComing.MomAI
             if (Current == null || Ending != Ending.None) throw new InvalidOperationException("No question to answer.");
             var q = Current;
             Current = null;
-            Spend(q);
+            Warned = false;
+            bool laundryReply = q.Key == LaundryKey;
+            if (!laundryReply) Spend(q);
             log.Add("나: " + answer.Text);
 
             // 욕설은 일반 주장 판정보다 우선하여 즉시 배드 엔딩으로 처리한다.
@@ -108,12 +135,23 @@ namespace MomsComing.MomAI
             if (answer.Attitude != Attitude.Normal)
             {
                 Suspicion.AddAttitude(answer.Attitude);
+                Warned = true;
                 Say(MomChoiceBook.AttitudeLine(answer.Attitude, Suspicion.RudeStrikes, rules.rudeStrikesToCatch));
+            }
+
+            if (laundryReply)
+            {
+                ReplyToLaundry(answer);
+                Advance();
+                return;
             }
 
             LastVerdict = Judge(q, answer);
             if (LastVerdict == Verdict.Evade && Suspicion.Evades == rules.evadeStrikesToCatch - 1)
+            {
+                Warned = true;
                 Say("한 번만 더 말 돌려 봐.");
+            }
             if (LastVerdict == Verdict.Confession)
             {
                 Confess();
@@ -235,10 +273,10 @@ namespace MomsComing.MomAI
             }
 
             // 장소와 물건을 특정한 말은 직접 가서 확인한다.
-            // 지금은 베란다에서 확인할 수 있는 물건(둥근 화분, 몬스테라)만 확인하러 간다.
+            // 지금은 베란다에서 확인할 수 있는 물건(필레아 테라코타 화분, 몬스테라)만 확인하러 간다.
             if (claim.Relation == Relation.IsAt && claim.IsAsserted
                 && (claim.Object == Vocab.Veranda || claim.Object == Vocab.VerandaShelf)
-                && (claim.Subject == Vocab.RoundPot || claim.Subject == Vocab.Monstera))
+                && (claim.Subject == Vocab.ClayPot || claim.Subject == Vocab.Monstera))
             {
                 PlanVisit(Place.Veranda, issue, claim);
                 return Verdict.Unverified;
@@ -371,7 +409,6 @@ namespace MomsComing.MomAI
 
         private void PlanVisit(Place place, IssueId issue, Claim expected)
         {
-            if (MoneyFound) return;
             if (checkedPlaces.Contains(place))
             {
                 // 이미 본 곳에 대한 말은 다시 가지 않고 기억과 바로 대조한다. 같은 장소는 한 번만 확인한다.
@@ -444,7 +481,7 @@ namespace MomsComing.MomAI
                 if (routine.Count > 0)
                 {
                     RunRoutine(routine.Dequeue());
-                    if (IsWaitingForVisit) return;
+                    if (IsWaitingForVisit || Current != null) return;
                     continue;
                 }
 
@@ -468,48 +505,131 @@ namespace MomsComing.MomAI
 
         private void RunRoutine(RoutineStep step)
         {
-            switch (step)
+            Place place = RoutinePlace(step);
+            if (step == RoutineStep.LivingRoom) log.Add("(엄마가 거실 화분을 가까이 본다)");
+            if (step == RoutineStep.Laundry)
             {
-                case RoutineStep.Entrance:
-                    Look(Place.Entrance);
-                    break;
-                case RoutineStep.LivingRoom:
-                    log.Add("(엄마가 거실 화분을 가까이 본다)");
-                    Look(Place.LivingRoom);
-                    break;
-                case RoutineStep.Laundry:
-                    Say("비 오기 전에 빨래부터 걷어야겠다.");
-                    checkedPlaces.Add(Place.Veranda);
-                    if (WaitForVisits)
-                    {
-                        pendingLaundry = true;
-                        PendingVisit = Place.Veranda;
-                        return;
-                    }
-                    Look(Place.Veranda);
-                    break;
+                if (!laundryAnnounced)
+                {
+                    // 가기 전에 말을 꺼낸다. 아이가 "걷어 놨어"라고 하면 베란다 대신 바구니를 본다.
+                    laundryAnnounced = true;
+                    routine = new Queue<RoutineStep>(new[] { RoutineStep.Laundry }.Concat(routine));
+                    var q = new Question { Key = LaundryKey, Line = "비 오기 전에 빨래부터 걷어야겠다." };
+                    q.Choices.Add(new Answer("빨래 내가 걷어 놨어.", new Claim(Vocab.Player, Relation.Did, Vocab.TakeLaundry, When.WhileMomOut)));
+                    q.Choices.Add(new Answer("응."));
+                    Current = q;
+                    Say(q.Line);
+                    return;
+                }
+                log.Add("(엄마가 빨래를 걷으러 베란다로 간다)");
+                checkedPlaces.Add(Place.Veranda);
             }
+            if (step == RoutineStep.LaundryBasket) log.Add("(엄마가 빨래 바구니를 본다)");
+            if (step == RoutineStep.Clean)
+            {
+                // 흙이나 쓰레기가 남아 있을 때만 청소기를 돌린다. 다 치웠으면 그냥 넘어간다.
+                if (!RoomIsMessy)
+                {
+                    Say("집은 깨끗하네.");
+                    return;
+                }
+                Say("어휴, 집이 왜 이렇게 지저분해. 청소기 좀 돌려야겠다.");
+                log.Add("(엄마가 로봇 청소기를 켠다)");
+            }
+            if (WaitForVisits)
+            {
+                // 가서 보기 전에는 본 것으로 치지 않는다. 도착하면 Arrived()에서 본다.
+                pendingRoutine = step;
+                PendingVisit = place;
+                return;
+            }
+            DoRoutine(step, place);
         }
 
-        /// <summary>엄마 캐릭터가 <see cref="PendingVisit"/>에 도착했다. 확인 결과를 반영하고 다음 질문이나 엔딩까지 진행한다.</summary>
-        public void Arrived()
+        private void DoRoutine(RoutineStep step, Place place)
+        {
+            if (step == RoutineStep.Clean) RunVacuum();
+            else Look(place);
+            AfterRoutine(step);
+        }
+
+        private static Place RoutinePlace(RoutineStep step) =>
+            step == RoutineStep.Entrance ? Place.Entrance : step == RoutineStep.LivingRoom ? Place.LivingRoom
+            : step == RoutineStep.Clean ? Place.Vacuum
+            : step == RoutineStep.LaundryBasket ? Place.LaundryBasket : Place.Veranda;
+
+        /// <summary>엄마 눈에 거실이 지저분한지: 바닥의 흙, 치우지 않은 쓰레기, 흩어진 조각</summary>
+        private bool RoomIsMessy => truth.soilOnFloor || truth.looseTrash > 0 || truth.shards == ShardsPlace.Floor;
+
+        /// <summary>
+        /// 로봇 청소기를 돌린다. 소파 밑에 숨긴 조각이 있으면 청소기가 끌고 나와 엄마 눈에 띈다.
+        /// 이미 소파 밑에서 조각을 찾았으면 새로 보는 것이 없다.
+        /// </summary>
+        private void RunVacuum()
+        {
+            if (truth.shards == ShardsPlace.Sofa && !Suspicion.Has(Obs.ShardsFound))
+            {
+                checkedPlaces.Add(Place.Sofa);
+                Suspicion.See(new[] { Obs.ShardsByVacuum });
+            }
+            else Say("이제 좀 깨끗하네.");
+        }
+
+        private const string LaundryKey = "routine_laundry";
+        private bool laundryAnnounced;
+
+        /// <summary>빨래 걷으러 간다는 말에 대한 대답. 판정 횟수와 답변 예산은 쓰지 않는다.</summary>
+        private void ReplyToLaundry(Answer answer)
+        {
+            bool tookIt = answer.Claims.Any(c => c.Subject == Vocab.Player && c.Relation == Relation.Did
+                && c.Object == Vocab.TakeLaundry && c.IsAsserted && c.Value == ClaimValue.Yes);
+            if (!tookIt) return;
+            // 베란다 대신 바구니를 먼저 본다. 바구니에 없으면 그때 베란다로 간다.
+            routine = new Queue<RoutineStep>(new[] { RoutineStep.LaundryBasket }.Concat(routine.Where(s => s != RoutineStep.Laundry)));
+            Say("그래? 어디 보자.");
+        }
+
+        /// <summary>루틴 한 단계를 본 뒤의 반응</summary>
+        private void AfterRoutine(RoutineStep step)
+        {
+            if (step == RoutineStep.LaundryBasket)
+            {
+                if (truth.laundryInBasket && !truth.laundryHanging) Say("어머, 빨래까지 걷어 놨네. 고마워.");
+                else
+                {
+                    Say(truth.laundryInBasket ? "덜 걷었네. 나머지는 엄마가 걷을게." : "바구니에 없는데? 엄마가 걷을게.");
+                    routine = new Queue<RoutineStep>(new[] { RoutineStep.Laundry }.Concat(routine));
+                }
+            }
+            else if (step == RoutineStep.Laundry && !truth.laundryHanging) Say("어? 빨래가 벌써 걷혀 있네.");
+        }
+
+        /// <summary>
+        /// 엄마 캐릭터가 <see cref="PendingVisit"/>에 도착했다. 확인 결과를 반영하고 다음 질문이나 엔딩까지 진행한다.
+        /// 이번 방문에서 새로 본 관찰을 돌려준다. 실행 레이어가 찾은 물건을 집는 연출 등에 쓴다.
+        /// </summary>
+        public IReadOnlyList<Obs> Arrived()
         {
             if (!PendingVisit.HasValue) throw new InvalidOperationException("No visit pending.");
             var check = pendingCheck;
-            bool laundry = pendingLaundry;
+            var step = pendingRoutine;
+            var place = PendingVisit.Value;
             ClearVisit();
-            if (Ending != Ending.None) return;
+            if (Ending != Ending.None) return Array.Empty<Obs>();
 
-            if (laundry) Look(Place.Veranda);
+            var seenBefore = new HashSet<Obs>(Suspicion.Seen);
+            if (step.HasValue) DoRoutine(step.Value, place);
             else Inspect(check);
+            var added = Suspicion.Seen.Where(o => !seenBefore.Contains(o)).ToList();
             Advance();
+            return added;
         }
 
         private void ClearVisit()
         {
             PendingVisit = null;
             pendingCheck = null;
-            pendingLaundry = false;
+            pendingRoutine = null;
         }
 
         private void Narrate(Check check)
@@ -539,9 +659,10 @@ namespace MomsComing.MomAI
                     routine.Clear();
                     foreach (var s in rest) routine.Enqueue(s);
                     Say("간 김에 빨래도 걷어야겠다.");
+                    added = Look(check.Place);
+                    if (!truth.laundryHanging) Say("어? 빨래가 벌써 걷혀 있네.");
                 }
-                added = Look(check.Place);
-                if (MoneyFound) return;
+                else added = Look(check.Place);
             }
 
             if (check.Place == Place.Vacuum)
@@ -587,27 +708,14 @@ namespace MomsComing.MomAI
 
         private bool IsTrue(Claim expected)
         {
-            if (expected.Subject == Vocab.RoundPot) return truth.roundPotOnShelf;
+            if (expected.Subject == Vocab.ClayPot) return truth.clayPotOnShelf;
             if (expected.Subject == Vocab.Monstera) return truth.monstera == MonsteraPlace.Veranda;
             return false;
         }
 
         private List<Obs> Look(Place place)
         {
-            var observed = MomPerception.See(truth, place);
-            // 비상금을 보면 관심이 아빠에게 쏠려 같은 자리의 다른 것은 보지 못하고, 남은 루틴과 확인을 건너뛴다.
-            if (observed.Contains(Obs.Money))
-            {
-                Suspicion.See(new[] { Obs.Money });
-                MoneyFound = true;
-                routine.Clear();
-                checks.Clear();
-                Say("이게 뭐야? 당신 비상금?! (엄마가 아빠에게 전화하러 간다)");
-                End(Total >= rules.caughtThreshold ? Ending.Caught
-                    : Total >= rules.halfCaughtThreshold ? Ending.HalfCaught : Ending.Happy);
-                return new List<Obs>();
-            }
-            return Suspicion.See(observed);
+            return Suspicion.See(MomPerception.See(truth, place));
         }
 
         /// <summary>
@@ -669,16 +777,18 @@ namespace MomsComing.MomAI
             if (Current.ContradictionId >= 0) return Current.Line;
             switch (Current.Issue)
             {
+                case null:
+                    return Current.Key == LaundryKey ? "엄마가 빨래를 걷으러 베란다에 가려 한다. 아이가 이미 걷었다고 하는지 확인" : "현재 사건의 경위 파악";
                 case IssueId.Pot:
                     if (windowStory != null) return "창문에 관한 아이의 설명과 관찰의 차이 확인";
                     return "화분의 상태가 달라진 경위와 아이가 직접 아는 사실 파악";
                 case IssueId.Plant: return "몬스테라의 행방과 다른 식물이 심긴 경위 확인";
                 case IssueId.Glue: return "본드 자국과 화분 수리 경위 확인";
                 case IssueId.Color: return "화분 색이 달라진 이유와 뒷면 확인 필요성 파악";
-                case IssueId.Veranda: return "베란다 화분 또는 흙이 사라진 경위 확인";
-                case IssueId.Stucky: return "스투키가 뽑힌 경위 확인";
+                case IssueId.Veranda: return "베란다 필레아 화분이 사라진 경위 확인";
+                case IssueId.Pilea: return "필레아가 뽑힌 경위 확인";
                 case IssueId.Shards: return "화분 조각이 발견된 장소와 숨긴 경위 확인";
-                case IssueId.TallPot: return "스투키가 길쭉한 화분에 심긴 경위 확인";
+                case IssueId.ReplantedPot: return "필레아가 흙 화분에 옮겨 심긴 경위 확인";
                 default: return "현재 사건의 경위 파악";
             }
         }
@@ -708,7 +818,7 @@ namespace MomsComing.MomAI
             var list = new List<string>();
             if (Ending != Ending.Confession) return list;
             list.Add("깨고");
-            if (truth.shards == ShardsPlace.Sofa || truth.shards == ShardsPlace.TrashCan) list.Add("숨기고");
+            if (truth.shards == ShardsPlace.Sofa) list.Add("숨기고");
             if (truth.pot == PotCondition.Replaced)
             {
                 list.Add("바꿔치기하고");
@@ -716,7 +826,7 @@ namespace MomsComing.MomAI
                     list.Add("색칠하고");
             }
             else if (truth.pot == PotCondition.Repaired) list.Add("본드로 붙이고");
-            if (truth.stucky != StuckyPlace.InRoundPot) list.Add("스투키 뽑고");
+            if (truth.pilea != PileaPlace.InClayPot && truth.pilea != PileaPlace.LivingRoomPot) list.Add("필레아 뽑고");
             if (Suspicion.Contradictions.Any(c => !c.Cancelled)) list.Add("거짓말");
             return list;
         }

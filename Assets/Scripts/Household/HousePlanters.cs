@@ -56,7 +56,7 @@ namespace Home
         Pot heldPot, focusedPot;
         Slot focusedSlot;
         public BreakablePlanter Hero { get; private set; }
-        public BreakablePlanter OriginalBalconyRoundPot { get; private set; }
+        public BreakablePlanter OriginalBalconyPileaPot { get; private set; }
         // Repairing the pot does not erase the accident or its floor evidence.
         public bool IncidentOccurred { get; private set; }
         public Transform Held => heldPot != null ? heldPot.root : heldPlant?.body.transform;
@@ -67,6 +67,8 @@ namespace Home
         public BreakablePlanter At(int index) => slots[index].pot?.shell;
         internal Collider LeavesAt(int index) => slots[index].leaves;
         public Ceramic? CeramicAt(int index) => slots[index].pot?.kind;
+        // The whole planted pot (ceramic, soil and plant) placed in a slot, for presentation such as Mom turning it.
+        public Transform RootAt(int index) => slots[index].pot?.root;
         public Foliage PlantAt(int index) => slots[index].pot?.plant?.kind ?? Foliage.None;
 
         public TableMatch InspectTable()
@@ -142,12 +144,12 @@ namespace Home
             IncidentOccurred = false;
             Hero = Spawn(slots[0], PlanterRules.Hero).shell;
             var choices = PlanterRules.Balcony(rng);
-            OriginalBalconyRoundPot = null;
+            OriginalBalconyPileaPot = null;
             for (int i = 0; i < choices.Length; i++)
             {
                 var spawned = Spawn(slots[i + 1], choices[i]);
                 if (choices[i].Pot == Ceramic.Clay && choices[i].Plant == Foliage.Pilea)
-                    OriginalBalconyRoundPot = spawned.shell;
+                    OriginalBalconyPileaPot = spawned.shell;
             }
             Hero.Release();
             RefreshTargets();
