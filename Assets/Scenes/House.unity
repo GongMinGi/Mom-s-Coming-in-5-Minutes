@@ -5875,6 +5875,27 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -5872515653780395175, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
   m_PrefabInstance: {fileID: 1646978075}
   m_PrefabAsset: {fileID: 0}
+--- !u!65 &1960159411
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978102}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 4294967039
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 2.24, y: 0.1, z: 1.49}
+  m_Center: {x: 0, y: 0, z: 1.535}
 --- !u!114 &399896841
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12567,6 +12588,27 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1328981621}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1960159412
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978093}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 4294967039
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 3.08, y: 0.1, z: 1.83}
+  m_Center: {x: 0, y: 0, z: 1.365}
 --- !u!114 &1064149971
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -13530,6 +13572,27 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.7546667, y: 0.034, z: 1.382}
   m_Center: {x: 0, y: 0, z: 0.691}
+--- !u!65 &1960159413
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1646978108}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 4294967039
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.8, y: 0.1, z: 1.42}
+  m_Center: {x: 0, y: 0, z: 1.57}
 --- !u!114 &1157665970
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -20313,6 +20376,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6000136052403457920, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1157665970}
+    - targetCorrespondingSourceObject: {fileID: 6000136052403457920, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1960159413}
     - targetCorrespondingSourceObject: {fileID: 1735060957830445072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2112188350}
@@ -20328,6 +20394,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -4891518355989693801, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 399896841}
+    - targetCorrespondingSourceObject: {fileID: -4891518355989693801, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1960159411}
     - targetCorrespondingSourceObject: {fileID: -2886137079099078650, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 97972077}
@@ -20349,6 +20418,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -6935953326379082072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1064149971}
+    - targetCorrespondingSourceObject: {fileID: -6935953326379082072, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1960159412}
     - targetCorrespondingSourceObject: {fileID: 9091691803717134827, guid: 147662d67a3b5eed86c830e776eef783, type: 3}
       insertIndex: -1
       addedObject: {fileID: 990416962}
