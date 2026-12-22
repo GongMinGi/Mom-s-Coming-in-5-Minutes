@@ -541,6 +541,8 @@ namespace MomsComing.CatAI
 
         private void OnGUI()
         {
+            // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
+            if (Time.timeScale == 0f) return;
             float hintAge = Time.time - hintStartedAt;
             bool showHint = caught == false && hintAge < TotalHintSeconds;
             bool showResult = !house && Time.time < resultUntil;

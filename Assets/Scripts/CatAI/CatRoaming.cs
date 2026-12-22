@@ -679,7 +679,7 @@ namespace MomsComing.CatAI
             }
             if (nextState == State.Angry && hiss != null)
             {
-                AudioSource.PlayClipAtPoint(hiss, transform.position, 0.75f);
+                SoundManager.Instance.PlaySFXAtPoint(hiss, transform.position, 0.75f);
             }
             if (nextState == State.Angry)
             {

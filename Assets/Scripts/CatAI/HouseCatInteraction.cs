@@ -119,7 +119,8 @@ namespace MomsComing.CatAI
 
         void OnGUI()
         {
-            if (!capture.Gathering || !CanGather || Event.current.type != EventType.Repaint) return;
+            // IMGUI는 메뉴 캔버스 위에 그려지므로 일시정지 중에는 숨긴다.
+            if (Time.timeScale == 0f || !capture.Gathering || !CanGather || Event.current.type != EventType.Repaint) return;
             if (label == null)
             {
                 font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 28);
