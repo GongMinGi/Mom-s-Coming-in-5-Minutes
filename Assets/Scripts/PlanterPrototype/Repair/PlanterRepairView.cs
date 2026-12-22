@@ -32,8 +32,9 @@ namespace MomsComing.PlanterPrototype
                 else if (child.name == "LeftTitle") Frame(child, new Vector2(.26f, 1f), new Vector2(0f, -30f), new Vector2(330f, 84f), 46f);
                 else if (child.name == "RightTitle") Frame(child, new Vector2(.74f, 1f), new Vector2(0f, -30f), new Vector2(330f, 84f), 46f);
             }
-            Frame(pieceCountText.transform, Vector2.zero, new Vector2(40f, 34f), new Vector2(390f, 124f), 42f);
-            if (glueText) Frame(glueText.transform, Vector2.right, new Vector2(-40f, 34f), new Vector2(300f, 124f), 42f);
+            Frame(pieceCountText.transform, Vector2.zero, new Vector2(40f, 34f), new Vector2(300f, 92f), 42f);
+            // 본드가 필요하다는 사실은 화면에 적지 않고 독백과 실패 반응으로 알게 한다.
+            if (glueText) glueText.gameObject.SetActive(false);
             if (instructionsText)
             {
                 Frame(instructionsText.transform, new Vector2(.5f, 0f), new Vector2(0f, 34f), new Vector2(860f, 124f), 34f);
@@ -63,18 +64,9 @@ namespace MomsComing.PlanterPrototype
             if (repairPanel) repairPanel.SetActive(false);
         }
 
-        public void UpdatePieceCount(int current, int total) => UpdatePieceCount(current, total, total);
-
-        public void UpdatePieceCount(int current, int collected, int required)
+        public void UpdatePieceCount(int current, int collected)
         {
-            if (pieceCountText) pieceCountText.text = $"조립 <color=#FFBA24>{current}</color> / {collected}\n<size=75%>모은 조각 {collected} / 전체 {required}</size>";
-        }
-
-        public void UpdateGlue(bool available)
-        {
-            if (!glueText) return;
-            glueText.text = available ? "본드 보유" : "본드 없음";
-            glueText.color = available ? GameUI.Gold : GameUI.Coral;
+            if (pieceCountText) pieceCountText.text = $"조각 <color=#FFBA24>{current}</color> / {collected}";
         }
 
         public void ShowResult(string message)

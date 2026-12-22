@@ -196,8 +196,8 @@ namespace MomsComing.PlanterPrototype
             bool missingPieces = assembly.SnappedCount < planter.ShardCount;
             if (missingPieces || !hasGlue)
             {
-                string message = missingPieces ? "조각이 부족하다.." : string.Empty;
-                if (!hasGlue) message += (missingPieces ? "\n" : string.Empty) + "본드가 없다..";
+                string message = missingPieces ? "어… 몇 군데가 비는데." : "맞추긴 했는데…";
+                if (!hasGlue) message += "\n이대론 다시 쏟아지겠어.";
                 StartCoroutine(FailRepair(message));
             }
             else StartCoroutine(GlueAndCompleteRepair());
@@ -214,7 +214,7 @@ namespace MomsComing.PlanterPrototype
                 bool failed = glueMinigame.Outcome == PlanterGlueOutcome.Failed;
                 if (failed) SoundManager.Play(Cue.Warning);
                 if (failed) glueMinigame.SetResultMessage(glueMinigame.StoppedEarly
-                    ? "접착이 부족해 화분이 무너졌다" : "본드 접합 시간이 끝났다\n접합에 실패했다");
+                    ? "앗… 제대로 안 붙었나 봐." : "벌써 다 썼어…\n아직 덜 붙었는데.");
                 yield return new WaitForSecondsRealtime(resultDelay);
                 if (failed)
                 {
@@ -227,8 +227,7 @@ namespace MomsComing.PlanterPrototype
 
         private void RefreshCount()
         {
-            view.UpdatePieceCount(assembly.SnappedCount, assembly.CollectedCount, planter.ShardCount);
-            view.UpdateGlue(hasGlue);
+            view.UpdatePieceCount(assembly.SnappedCount, assembly.CollectedCount);
         }
 
         private IEnumerator FailRepair(string message)
@@ -279,7 +278,7 @@ namespace MomsComing.PlanterPrototype
                 }
                 view.Show();
                 SoundManager.Play(Cue.Warning);
-                view.ShowResult("수리할 수 없다..");
+                view.ShowResult("이대로는 안 되겠어…");
                 yield return new WaitForSecondsRealtime(resultDelay);
                 ExitRepair();
                 yield break;
@@ -289,8 +288,7 @@ namespace MomsComing.PlanterPrototype
             State = PlanterRepairState.Completed;
             SoundManager.Play(Cue.Success);
             view.Show();
-            view.UpdateGlue(hasGlue);
-            view.ShowResult("수리 완료!");
+            view.ShowResult("휴… 됐다!");
             yield return new WaitForSecondsRealtime(successDelay);
             ExitRepair();
         }
@@ -339,7 +337,6 @@ namespace MomsComing.PlanterPrototype
         public void SetHasGlue(bool value)
         {
             hasGlue = value;
-            if (view != null && IsActive) view.UpdateGlue(hasGlue);
         }
 
         private void OnDisable()

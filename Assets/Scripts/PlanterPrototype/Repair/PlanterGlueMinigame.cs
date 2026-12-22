@@ -84,7 +84,7 @@ namespace MomsComing.PlanterPrototype
             heldTime = 0f;
             repairView.Hide();
             glueView.Show(glueBottle, repairView);
-            glueView.SetMessage("이제 본드를 칠하자");
+            glueView.SetMessage(PlanterGlueView.OpeningLine);
             glueView.UpdateProgress(0f, 1f, RemainingSeconds);
             assembly.ResetRotation();
             Vector3 start = assembly.AssemblyRoot.position;
@@ -102,6 +102,7 @@ namespace MomsComing.PlanterPrototype
             assembly.SetRestingPosition(tableCenter.position);
             paint.Begin(assembly, viewCamera);
             glueView.SetMessage(string.Empty);
+            float thinHintUntil = 0f;
             // The release that snapped the final shard must never count as a fresh squeeze.
             bool requireRelease = ReadPointer(out _, out _, out bool alreadyPressed, out _) && alreadyPressed;
             IsRunning = true;
@@ -137,6 +138,17 @@ namespace MomsComing.PlanterPrototype
                     holding = false;
                     paint.BreakStroke();
                 }
+                // 한 번에 길게 눌러 얇게만 칠하고 있을 때 스스로 알아차리게 한다.
+                if (thinHintUntil == 0f && heldTime >= shrinkDuration && RemainingSeconds < timeLimit * .7f)
+                {
+                    thinHintUntil = RemainingSeconds - 2.5f;
+                    glueView.SetMessage("꾹 누르고 있으니까 점점 가늘어지네…");
+                }
+                else if (thinHintUntil > 0f && RemainingSeconds <= thinHintUntil)
+                {
+                    thinHintUntil = -1f;
+                    glueView.SetMessage(string.Empty);
+                }
                 int previousSecond = Mathf.CeilToInt(RemainingSeconds);
                 RemainingSeconds = Mathf.Max(0f, RemainingSeconds - Time.unscaledDeltaTime);
                 int left = Mathf.CeilToInt(RemainingSeconds);
@@ -151,7 +163,7 @@ namespace MomsComing.PlanterPrototype
             if (RanOutOfGlue) RemainingSeconds = 0f;
             glueView.UpdateProgress(FinalCoverage01, RemainingSeconds / Mathf.Max(.1f, timeLimit), RemainingSeconds);
             glueView.SetCursorVisible(false);
-            glueView.SetMessage(RanOutOfGlue ? "본드 접합 시간이 끝났다" : StoppedEarly ? "본드 작업 중단" : "본드 칠하기 완료!");
+            glueView.SetMessage(RanOutOfGlue ? "벌써 다 썼어…" : StoppedEarly ? "여기까지만 하자…" : "다 발랐다!");
             paint.BreakStroke();
         }
 

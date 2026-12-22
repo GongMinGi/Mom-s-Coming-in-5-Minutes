@@ -31,12 +31,14 @@ namespace MomsComing.PlanterPrototype
         private bool cursorCaptured, wasCursorVisible;
         private CursorLockMode previousLock;
 
+        public const string OpeningLine = "금 간 데를 따라서…";
+
         public void Show(PlanterGluePickup source, PlanterRepairView repairView)
         {
             if (!hud) Build(source);
             hud.SetActive(true);
             UpdateProgress(0f, 1f, 0f);
-            SetMessage("이제 본드를 칠하자");
+            SetMessage(OpeningLine);
             SetCursorVisible(true);
         }
 
@@ -134,7 +136,7 @@ namespace MomsComing.PlanterPrototype
             GameUI.Fill(coverageFill.rectTransform, 4f, 4f);
             var caption = Text("Coverage label", progress, 34f, TextAlignmentOptions.Left);
             GameUI.Place(caption.rectTransform, Vector2.zero, new Vector2(34f, 16f), new Vector2(420f, 48f));
-            caption.text = "금이 간 부분에 본드 칠하기";
+            caption.text = "빈틈없이, 꼼꼼히…";
 
             var message = GameUI.Frame("Message frame", canvasRect);
             GameUI.Place(message.rectTransform, new Vector2(.5f, 1f), new Vector2(0f, -34f), new Vector2(720f, 150f));
@@ -143,10 +145,10 @@ namespace MomsComing.PlanterPrototype
             GameUI.Fill(messageText.rectTransform, 24f, 8f);
 
             var help = GameUI.Frame("Controls frame", canvasRect);
-            GameUI.Place(help.rectTransform, Vector2.zero, new Vector2(40f, 34f), new Vector2(1010f, 124f));
+            GameUI.Place(help.rectTransform, Vector2.zero, new Vector2(40f, 34f), new Vector2(1010f, 92f));
             var controls = Text("Controls", help.transform, 34f, TextAlignmentOptions.Center);
             GameUI.Fill(controls.rectTransform, 24f, 8f);
-            controls.text = GameUI.Keys("[왼쪽 누르기] 본드 칠하기      [오른쪽 드래그] 화분 회전      [ESC] 취소\n주기적으로 다시 클릭하면 본드가 굵어져요");
+            controls.text = GameUI.Keys("[왼쪽 누르기] 바르기      [오른쪽 드래그] 돌리기      [ESC] 그만하기");
 
             BuildTimer();
             pointerRoot = Rect("Bottle cursor", canvasRect);

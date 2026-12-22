@@ -17,6 +17,9 @@ namespace MomsComing.MomAI
     public sealed class MomCinematicDialogueView : MonoBehaviour
     {
         [Header("AI (same protocol as MomConversationTest)")]
+        [UnityEngine.Serialization.FormerlySerializedAs("useEnvironmentKey")]
+        [Tooltip("Windows 자격 증명 관리자에 저장한 키 또는 MOM_OPENAI_API_KEY 환경 변수로 자동 연결합니다.")]
+        public bool autoConnect = true;
         [SerializeField] private string model = "gpt-6.2-sol";
         [SerializeField] private string reasoningEffort = "low";
         [SerializeField, Min(1f)] private float timeoutSeconds = 25f;
@@ -41,8 +44,10 @@ namespace MomsComing.MomAI
         private int initialSuspicion;
         private int generation;
         private int lastQueuedLog;
-        private string apiKey = "";
-        private string keyDraft = "";
+        [NonSerialized] private string apiKey = "";
+        [NonSerialized] private string keyDraft = "";
+        private bool saveOnConnect;
+        private float saveWarningUntil;
         private string draft = "";
         private string subtitle = "";
         private string status = "";
@@ -110,7 +115,7 @@ namespace MomsComing.MomAI
             director = momDirector;
         }
 
-        /// <summary>Ask for a runtime-only key. No key is serialized, saved, or written to the log.</summary>
+        /// <summary>Try the configured key once. Manual re-entry always starts with an empty field.</summary>
         public void ShowApiKeyPrompt()
         {
             if (apiReady || choiceMode || keyPrompt) return;
@@ -118,6 +123,16 @@ namespace MomsComing.MomAI
             focusKey = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+
+            if (!active && autoConnect)
+            {
+                string key = null;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                key = MomApiKeyStore.Read();
+#endif
+                if (string.IsNullOrWhiteSpace(key)) key = Environment.GetEnvironmentVariable("MOM_OPENAI_API_KEY");
+                if (!string.IsNullOrWhiteSpace(key)) ConnectAI(key, false);
+            }
         }
 
         /// <summary>Called after Mom has opened the entrance and walked inside.</summary>
@@ -227,7 +242,8 @@ namespace MomsComing.MomAI
             if (submitKey && !client.Busy)
             {
                 submitKey = false;
-                LoadAI();
+                ConnectAI(keyDraft, saveOnConnect);
+                saveOnConnect = false;
             }
             if (beginRequested && apiReady && !active) StartConversation();
 
@@ -321,9 +337,9 @@ namespace MomsComing.MomAI
             });
         }
 
-        private void LoadAI()
+        private void ConnectAI(string key, bool save)
         {
-            string candidate = keyDraft.Trim();
+            string candidate = key.Trim();
             if (candidate.Length == 0 || candidate.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) >= 0)
             {
                 keyError = "공백 없는 API 키를 입력해 주세요.";
@@ -346,6 +362,10 @@ namespace MomsComing.MomAI
                         keyError = "AI 응답을 확인하지 못했어요. 다시 연결해 주세요.";
                         return;
                     }
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+                    if (save && !MomApiKeyStore.Save(candidate))
+                        saveWarningUntil = Time.unscaledTime + 5f;
+#endif
                     apiKey = candidate;
                     keyDraft = "";
                     apiReady = true;
@@ -482,7 +502,7 @@ namespace MomsComing.MomAI
         private void OnGUI()
         {
             if (AudioListener.pause) return;
-            if (!keyPrompt && !active && !arrivalPresentation)
+            if (!keyPrompt && !active && !arrivalPresentation && Time.unscaledTime >= saveWarningUntil)
             {
                 RestoreImeMode();
                 return;
@@ -510,6 +530,8 @@ namespace MomsComing.MomAI
             if (Event.current.type == EventType.Repaint) UpdateImeForFocus();
             if (active || (arrivalPresentation && !keyPrompt)) DrawCinematic(width, height);
             if (keyPrompt) DrawKeyPrompt(width, height);
+            if (Time.unscaledTime < saveWarningUntil)
+                GameUI.Speech(width * .5f, 160, 940, null, "키를 저장하지 못해 이번에만 연결했어요.", 28);
             if (Event.current.type == EventType.Repaint) UpdateImeForFocus();
 
             GUI.matrix = oldMatrix;
@@ -741,8 +763,17 @@ namespace MomsComing.MomAI
 
         private void DrawKeyPrompt(float width, float height)
         {
+            if (client.Busy && keyDraft.Length == 0)
+            {
+                GameUI.Speech(width * .5f, height - 120, 700, null, "엄마와 대화를 준비하고 있어요…", 32);
+                return;
+            }
             Box(new Rect(0, 0, width, height), GameUI.Dim);
-            var card = new Rect((width - 700) * 0.5f, (height - 440) * 0.5f, 700, 440);
+            float cardHeight = 440;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+            if (autoConnect) cardHeight += 90;
+#endif
+            var card = new Rect((width - 700) * 0.5f, (height - cardHeight) * 0.5f, 700, cardHeight);
             GameUI.Panel(card, 48, 5);
             GameUI.Label(new Rect(card.x, card.y + 30, card.width, 60), "엄마와 대화 준비", 48, Paper);
             Box(new Rect(card.x + 60, card.y + 100, card.width - 120, 3), new Color(Amber.r, Amber.g, Amber.b, .43f), 1.5f);
@@ -769,8 +800,19 @@ namespace MomsComing.MomAI
             if (GameUI.Button(new Rect(card.x + 50, card.y + 326, 290, 78), "선택지로 진행", 32, !client.Busy, 34))
                 requestChoices = true;
             bool canConnect = !client.Busy && !string.IsNullOrWhiteSpace(keyDraft);
-            if ((GameUI.Button(connect, client.Busy ? "연결 중…" : "연결하기", 32, canConnect, 34) || enter) && canConnect)
+            if ((GameUI.Button(connect, client.Busy ? "연결 중…" : "이번만 연결", 32, canConnect, 34) || enter) && canConnect)
+            {
+                saveOnConnect = false;
                 submitKey = true;
+            }
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+            if (autoConnect && GameUI.Button(new Rect(card.x + 50, card.y + 418, 600, 76),
+                "이 PC에 키 저장하고 연결", 32, canConnect, 34))
+            {
+                saveOnConnect = true;
+                submitKey = true;
+            }
+#endif
             if (focusKey && !client.Busy && Event.current.type == EventType.Repaint)
             {
                 GUI.FocusControl(KeyControl);

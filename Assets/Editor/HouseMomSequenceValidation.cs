@@ -94,6 +94,7 @@ public static class HouseMomSequenceValidation
         var sequence = Object.FindFirstObjectByType<HouseMomSequence>();
         Require(sequence && sequence.momPrefab, "saved house scene has an arrival sequence and Mom prefab");
         sequence.promptApiKeyOnStart = visual;
+        sequence.dialogue.autoConnect = false;
         sequence.countdown.reactionSeconds = 2.25f;
         sequence.countdown.messageSeconds = 1.1f;
         sequence.countdown.revealSeconds = .5f;
@@ -245,7 +246,7 @@ public static class HouseMomSequenceValidation
             Shot("ApiKey");
             modalUntil = Time.realtimeSinceStartup + .5f;
             while (Time.realtimeSinceStartup < modalUntil) yield return null;
-            // Match a successful LoadAI callback without supplying a key or contacting the API.
+            // Match a successful ConnectAI callback without supplying a key or contacting the API.
             SetField(sequence.dialogue, "apiReady", true);
             SetField(sequence.dialogue, "keyPrompt", false);
             modalUntil = Time.realtimeSinceStartup + 3f;
@@ -657,6 +658,7 @@ public static class HouseMomSequenceValidation
                 yield return null;
             }
             var seq = Object.FindFirstObjectByType<HouseMomSequence>();
+            seq.dialogue.autoConnect = false;
             var cuts = seq.GetComponent<HouseCutPlayer>();
             var menu = Object.FindFirstObjectByType<GameMenu>();
             if (verdict == Ending.Caught)
@@ -781,13 +783,14 @@ public static class HouseMomSequenceValidation
     {
         var root = new GameObject("Choice fallback check");
         var view = root.AddComponent<MomCinematicDialogueView>();
+        view.autoConnect = false;
         var update = typeof(MomCinematicDialogueView).GetMethod("Update", Private);
         try
         {
             view.Configure(new MomHouseState(), 60);
             view.BeginConversation();
             Require(view.IsKeyPromptVisible && !view.IsLoading, "startup offers offline play");
-            typeof(MomCinematicDialogueView).GetMethod("LoadAI", Private).Invoke(view, null);
+            typeof(MomCinematicDialogueView).GetMethod("ConnectAI", Private).Invoke(view, new object[] { "", false });
             Require(view.IsKeyPromptVisible && !string.IsNullOrEmpty(Field<string>(view, "keyError")) &&
                 !view.IsLoading, "invalid key leaves offline play available");
             Question original = null;
