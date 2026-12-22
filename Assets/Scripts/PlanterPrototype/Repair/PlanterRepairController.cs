@@ -209,12 +209,12 @@ namespace MomsComing.PlanterPrototype
             {
                 State = PlanterRepairState.Gluing;
                 yield return glueMinigame.Run(view);
-                if (glueMinigame.UsedGlue) hasGlue = false;
+                // The collected bottle remains available for every later repair in this round.
                 State = PlanterRepairState.Evaluating;
                 bool failed = glueMinigame.Outcome == PlanterGlueOutcome.Failed;
                 if (failed) SoundManager.Play(Cue.Warning);
                 if (failed) glueMinigame.SetResultMessage(glueMinigame.StoppedEarly
-                    ? "접착이 부족해 화분이 무너졌다" : "본드가 다 떨어졌다\n접합에 실패했다");
+                    ? "접착이 부족해 화분이 무너졌다" : "본드 접합 시간이 끝났다\n접합에 실패했다");
                 yield return new WaitForSecondsRealtime(resultDelay);
                 if (failed)
                 {
@@ -286,7 +286,6 @@ namespace MomsComing.PlanterPrototype
             }
             if (retainedGlue != null) planter.SetRepairGlue(retainedGlue);
 
-            hasGlue = false;
             State = PlanterRepairState.Completed;
             SoundManager.Play(Cue.Success);
             view.Show();

@@ -21,13 +21,14 @@ namespace Home
         public PlanterRepairController Controller => surface.repairController;
         public bool CanStart { get; private set; }
         public string Hint => CanStart ? $"[Enter] 화분 조립  {surface.OccupiedCount} / {surface.Capacity}   ·   {GlueStatus}" :
-            Held ? (underSofa ? "탁자·소파 밑에 놓거나 [E] 바닥에 놓기" : "탁자에 놓거나 [E] 바닥에 놓기") : Controller.HasGlue ? GlueStatus : null;
+            Held ? "탁자·열린 서랍·소파 밑에 놓거나 [E] 바닥에 놓기" : Controller.HasGlue ? GlueStatus : null;
         string GlueStatus => Controller.HasGlue ? "본드 보유" : "본드 없음";
 
         PlanterShardInteractable focused;
         BreakablePlanter batch;
         bool takeGlue;
         PlanterPlacementSurface destination;
+        HouseShardDrawer drawerDestination;
         bool wasMoving, wasTracking, wasLocked, wasLooking, wasVisible;
         CursorLockMode previousLock;
 
@@ -64,6 +65,7 @@ namespace Home
         {
             CanStart = takeGlue = false;
             destination = null;
+            drawerDestination = null;
             focused = null;
         }
 
@@ -78,6 +80,37 @@ namespace Home
             }
 
             var shard = hit.GetComponentInParent<PlanterShardInteractable>();
+            var drawer = hit.GetComponentInParent<HouseShardDrawer>();
+            if (!drawer && shard && shard.PlacedSurface)
+                drawer = shard.PlacedSurface.GetComponent<HouseShardDrawer>();
+            if (!drawer && Held)
+            {
+                var panel = hit.GetComponentInParent<HouseOpening>();
+                if (panel) drawer = System.Array.Find(storage.drawers, d => d && d.opening == panel);
+            }
+            if (drawer)
+            {
+                if (!drawer.IsAccessible) return null;
+                if (Held)
+                {
+                    if (!drawer.CanStore(Held)) return "서랍이 가득 찼습니다 (2 / 2)";
+                    drawerDestination = drawer;
+                    return $"[E] 서랍에 화분 조각 숨기기 ({drawer.surface.OccupiedCount} / {drawer.limit})";
+                }
+                // The drawer's access volume must not obstruct its randomized glue pickup.
+                if (storage.HidingPlace == drawer.opening && storage.CanCollect)
+                {
+                    takeGlue = true;
+                    return storage.glue.prompt;
+                }
+                focused = drawer.TryRetrieve(ray.point);
+                if (focused && surface.OccupiedCount > 0 && focused.planter != batch)
+                {
+                    focused = null;
+                    return "탁자에 다른 화분의 조각이 있습니다";
+                }
+                return focused ? "[E] 서랍의 화분 조각 꺼내기" : null;
+            }
             bool onTable = hit == tabletop || (shard && shard.PlacedSurface == surface);
             if (Held)
             {
@@ -116,6 +149,12 @@ namespace Home
         internal bool Use()
         {
             if (takeGlue) return storage.CanCollect && storage.glue.TryCollect();
+            if (drawerDestination && Held)
+            {
+                if (!drawerDestination.TryStore(Held)) return false;
+                Held = null;
+                return true;
+            }
             if (destination && Held && destination.CanPlace(Held))
             {
                 float fit = RestShard(Held, destination);
@@ -191,7 +230,7 @@ namespace Home
             return fit;
         }
 
-        static Quaternion FlatRotation(Vector3[] vertices, Quaternion seed)
+        internal static Quaternion FlatRotation(Vector3[] vertices, Quaternion seed)
         {
             Quaternion best = seed;
             float height = float.PositiveInfinity;

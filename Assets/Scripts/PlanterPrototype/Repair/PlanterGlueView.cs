@@ -19,7 +19,7 @@ namespace MomsComing.PlanterPrototype
         [SerializeField, Min(100f)] private float timerBottleHeight = 260f;
         [SerializeField, Min(24f)] private float progressFontSize = 88f;
 
-        private const string RequiredGlyphs = "0123456789% .!·:|/ESCs이제 본드를 칠하자 금이 간 부분에 본드 칠하기 마우스 왼쪽 누르기 오른쪽 드래그 화분 회전 주기적으로 다시 클릭하면 굵어집니다 남은 시간 초 다 떨어졌다 수리 완료 취소 접합에 실패했다";
+        private const string RequiredGlyphs = "0123456789% .!·:|/ESCs이제 본드를 칠하자 금이 간 부분에 본드 칠하기 마우스 왼쪽 누르기 오른쪽 드래그 화분 회전 주기적으로 다시 클릭하면 굵어집니다 남은 시간 초 끝났다 수리 완료 취소 접합에 실패했다";
         private RectTransform canvasRect, pointerRoot;
         private GameObject hud;
         private Image cursorImage;

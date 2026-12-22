@@ -17,6 +17,7 @@ namespace Home
 
         public HouseOpening[] panels;
         public Spot[] spots;
+        public HouseShardDrawer[] drawers = new HouseShardDrawer[0];
         public PlanterGluePickup glue;
         public HouseOpening HidingPlace { get; private set; }
         public bool CanCollect => glue.IsAvailable && HidingPlace && HidingPlace.IsOpen &&
@@ -24,6 +25,7 @@ namespace Home
 
         public void ResetRound()
         {
+            foreach (var drawer in drawers) if (drawer) drawer.ResetContents();
             foreach (var panel in panels) panel.SetOpen(false, true);
             // Give each occupied area an equal chance, regardless of its drawer count.
             var kids = System.Array.FindAll(spots, s => s.area == Area.KidsRoom);

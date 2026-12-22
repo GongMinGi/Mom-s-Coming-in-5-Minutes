@@ -33,7 +33,7 @@ namespace MomsComing.MomAI
     /// </summary>
     public enum PileaPlace { InClayPot, InHand, SoilPot, LivingRoomPot, Floor }
     /// <summary>깨진 조각이 있는 곳. 쓰레기통에 버리는 기능은 없으므로 엄마도 생각하지 않는다.</summary>
-    public enum ShardsPlace { None, Floor, Sofa, Workbench }
+    public enum ShardsPlace { None, Floor, Sofa, Workbench, Drawer }
 
     /// <summary>
     /// 엄마가 귀가한 순간 집의 실제 상태. Unity만 읽고 AI에는 보내지 않는다.

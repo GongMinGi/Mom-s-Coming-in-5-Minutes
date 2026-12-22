@@ -383,7 +383,7 @@ internal static class HouseRepairValidation
         Debug.Log($"STORAGE glue 9 drags, {seams.Count} samples, {paint.Coverage01:P1} before timeout");
         Require(paint.Coverage01>.3f,"coverage");
         while(ctrl.IsActive)yield return null;
-        Require(!ctrl.HasGlue && p.At(0)==hero && !hero.IsBroken && !hero.plantBody &&
+        Require(ctrl.HasGlue && p.At(0)==hero && !hero.IsBroken && !hero.plantBody &&
             r.movement.enabled && r.cameraBrain.enabled && !cam.orthographic && !house.IntroActive,"completion");
         Shot(cam,"Fixed",tableEye,table+Vector3.up*.15f);
         Debug.Log("STORAGE PASS repair completed "+glue.Outcome+" "+glue.FinalCoverage01);

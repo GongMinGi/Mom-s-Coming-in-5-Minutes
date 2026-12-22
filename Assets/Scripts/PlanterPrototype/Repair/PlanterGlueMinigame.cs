@@ -151,7 +151,7 @@ namespace MomsComing.PlanterPrototype
             if (RanOutOfGlue) RemainingSeconds = 0f;
             glueView.UpdateProgress(FinalCoverage01, RemainingSeconds / Mathf.Max(.1f, timeLimit), RemainingSeconds);
             glueView.SetCursorVisible(false);
-            glueView.SetMessage(RanOutOfGlue ? "본드가 다 떨어졌다" : StoppedEarly ? "본드 작업 중단" : "본드 칠하기 완료!");
+            glueView.SetMessage(RanOutOfGlue ? "본드 접합 시간이 끝났다" : StoppedEarly ? "본드 작업 중단" : "본드 칠하기 완료!");
             paint.BreakStroke();
         }
 

@@ -280,9 +280,6 @@ namespace Home
             shell.releaseVelocity = TableLaunch;
             shell.Release();
             RefreshTargets();
-            // A second repair needs a new bottle in the same cupboard.
-            if (repair && !repair.Controller.HasGlue && !repair.storage.glue.IsAvailable)
-                repair.storage.glue.ResetPickup();
         }
 
         // External incidents can fracture a pot independently of gentle player placement.

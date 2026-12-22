@@ -15,6 +15,9 @@ namespace MomsComing.MomAI
             if (area && area.TryGetComponent<Collider>(out var bounds)) room = bounds.bounds;
             var stored = new System.Collections.Generic.HashSet<Transform>();
             if (repair.underSofa) foreach (var s in repair.underSofa.GetStoredShards()) stored.Add(s.transform);
+            foreach (var drawer in repair.storage.drawers)
+                if (drawer && !drawer.opening.IsOpen)
+                    foreach (var s in drawer.surface.GetStoredShards()) stored.Add(s.transform);
             foreach (var pot in planters.GetComponentsInChildren<BreakablePlanter>(true))
             {
                 if (!pot.IsBroken || pot.ceramicShards == null) continue;
@@ -61,8 +64,17 @@ namespace MomsComing.MomAI
                 if (pot.spill && (pot.spill.MoundCount > 0 || pot.spill.IsPouring)) result.soilOnFloor = true;
             if (hero && (hero.IsBroken || heroFalling))
             {
+                bool drawerPieces = false, loosePieces = false;
+                foreach (var body in hero.ceramicShards)
+                {
+                    var piece = body.GetComponent<PlanterShardInteractable>();
+                    var drawer = piece && piece.PlacedSurface ? piece.PlacedSurface.GetComponent<HouseShardDrawer>() : null;
+                    if (drawer && !drawer.opening.IsOpen) drawerPieces = true;
+                    else if (!piece || !piece.PlacedSurface || drawer) loosePieces = true;
+                }
                 result.shards = repair.underSofa && repair.underSofa.OccupiedCount > 0 ? ShardsPlace.Sofa :
-                    repair.surface.OccupiedCount > 0 ? ShardsPlace.Workbench : ShardsPlace.Floor;
+                    repair.surface.OccupiedCount > 0 ? ShardsPlace.Workbench :
+                    loosePieces ? ShardsPlace.Floor : drawerPieces ? ShardsPlace.Drawer : ShardsPlace.None;
             }
             // 탁자 화분이 없는데 거실 바닥에 깨진 화분 조각이 보이면 엄마는 "없어졌다"가 아니라 "깨졌다"고 본다.
             // 원래 화분이 아닌 다른 화분이 깨져 있어도 엄마 눈에는 같은 깨진 화분이다.

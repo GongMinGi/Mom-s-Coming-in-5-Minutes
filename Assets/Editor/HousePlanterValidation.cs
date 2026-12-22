@@ -150,7 +150,7 @@ public sealed class HousePlanterValidation
             ctrl.CancelRepair();
             while(ctrl.IsActive) yield return null;
             bool shouldBreak=target<.3f;
-            Check(glue.StoppedEarly && !glue.RanOutOfGlue && !ctrl.HasGlue &&
+            Check(glue.StoppedEarly && !glue.RanOutOfGlue && ctrl.HasGlue &&
                 repair.house.planters.Hero.IsBroken==shouldBreak && Mathf.Approximately(glue.FinalCoverage01,applied),
                 "stop with partial glue "+applied);
             Debug.Log("HOUSE_GLUE_CANCEL_PASS "+applied+" "+glue.Outcome);
@@ -161,7 +161,7 @@ public sealed class HousePlanterValidation
         settings.ApplyModifiedPropertiesWithoutUndo();
         ctrl.StartGlueStageForTesting();
         while(ctrl.IsActive) yield return null;
-        Check(glue.RanOutOfGlue && !glue.StoppedEarly && !ctrl.HasGlue && repair.house.planters.Hero.IsBroken &&
+        Check(glue.RanOutOfGlue && !glue.StoppedEarly && ctrl.HasGlue && repair.house.planters.Hero.IsBroken &&
             repair.house.planters.Hero.ceramicShards.All(body=>!body.isKinematic), "timeout collapse");
         Debug.Log("HOUSE_GLUE_TIMEOUT_PASS");
 

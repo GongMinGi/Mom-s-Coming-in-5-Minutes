@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MomsComing.PlanterPrototype
 {
-    /// <summary>A single use glue bottle collected through the same range-limited E interaction as shards.</summary>
+    /// <summary>A reusable glue bottle collected through the same range-limited E interaction as shards.</summary>
     [DisallowMultipleComponent]
     public sealed class PlanterGluePickup : MonoBehaviour
     {
