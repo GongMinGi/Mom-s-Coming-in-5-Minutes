@@ -32,6 +32,7 @@ namespace MomsComing.PlanterPrototype
         public float DepositedAmount { get; private set; }
         public int EmittedParticleCount { get; private set; }
         public int MoundCount => _mounds.Count;
+        public bool CanCollect => isActiveAndEnabled && MoundCount > 0 && !IsPouring && _pending.Count == 0;
 
         private const float TaperExponent = 1.65f;
         private const int MaximumMounds = 12;
@@ -328,6 +329,10 @@ namespace MomsComing.PlanterPrototype
                 Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, NextFloat() * 360f, 0f));
             moundObject.transform.localScale = Vector3.one * 0.001f;
             moundObject.AddComponent<MeshFilter>().sharedMesh = moundMesh;
+            var target = moundObject.AddComponent<BoxCollider>();
+            target.isTrigger = true;
+            target.center = moundMesh.bounds.center;
+            target.size = moundMesh.bounds.size;
             var renderer = moundObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = moundMaterial;
             renderer.receiveShadows = true;
@@ -344,6 +349,16 @@ namespace MomsComing.PlanterPrototype
         }
 
         private float NextFloat() => (float)_random.NextDouble();
+
+        // A spill's overlapping lobes form one pile. Keep the empty pot's soil empty after sweeping.
+        internal void Collect()
+        {
+            foreach (Mound mound in _mounds)
+                if (mound.transform != null) RemoveGenerated(mound.transform.gameObject);
+            _mounds.Clear();
+            DepositedAmount = 0f;
+            if (_particles != null) _particles.Clear();
+        }
 
         /// <summary>Remove generated effects and restore the visual material budget.</summary>
         public void Clear()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MomsComing.PlanterPrototype;
 using UnityEngine;
 using Shape = Home.HouseholdItems.Shape;
 
@@ -19,7 +20,8 @@ namespace Home
         public ReceiverKind Kind => kind;
         public HouseholdItems Catalog => catalog;
         public int Count => contents.Count;
-        public int Capacity => kind == ReceiverKind.LaundryBasket ? 5 : 9;
+        public int Capacity => kind == ReceiverKind.LaundryBasket ? 5 :
+            kind == ReceiverKind.TrashBin ? 9 + (catalog ? catalog.RuntimeTrashCount : 0) : 9;
         public HouseholdItemId GetItemId(int index) => contents[index].item.id;
         public event Action<ItemReceiver> ContentsChanged;
 
@@ -43,13 +45,39 @@ namespace Home
             if (!CanReceive(id)) return false;
             var entry = catalog.Find(id);
             var display = Instantiate(entry.displayModel, transform, false);
-            display.name = $"Stored {id}";
+            Receive(entry, display);
+            return true;
+        }
+
+        public bool CanReceiveSoil(SoilSpillEffect soil) =>
+            isActiveAndEnabled && kind == ReceiverKind.Dustpan && catalog && Count < Capacity &&
+            soil && soil.CanCollect;
+
+        public bool TryReceiveSoil(SoilSpillEffect soil)
+        {
+            if (!CanReceiveSoil(soil)) return false;
+            // Arrange controls the root pose; the child retains the compact soil proportions.
+            var display = new GameObject("Collected soil");
+            display.transform.SetParent(transform, false);
+            var model = new GameObject("Soil mound");
+            model.transform.SetParent(display.transform, false);
+            model.transform.localScale = new Vector3(.11f, .025f, .08f);
+            model.AddComponent<MeshFilter>().sharedMesh = soil.moundMesh;
+            model.AddComponent<MeshRenderer>().sharedMaterial = soil.moundMaterial;
+            var entry = catalog.RegisterSoil(display);
+            soil.Collect();
+            Receive(entry, display);
+            return true;
+        }
+
+        void Receive(HouseholdItems.Entry entry, GameObject display)
+        {
+            display.name = $"Stored {entry.id}";
             entry.owner = this;
             contents.Add((entry, display.transform));
             Arrange();
             RecordTidying(entry);
             ContentsChanged?.Invoke(this);
-            return true;
         }
 
         public bool CanTransferTo(ItemReceiver target) =>

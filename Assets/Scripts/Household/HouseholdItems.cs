@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Home
@@ -17,7 +18,7 @@ namespace Home
     [DisallowMultipleComponent]
     public sealed class HouseholdItems : MonoBehaviour
     {
-        public enum Shape { Paper, Can, Peel, Packet, FoldedClothes }
+        public enum Shape { Paper, Can, Peel, Packet, FoldedClothes, Soil }
 
         [Serializable]
         internal sealed class Entry
@@ -31,7 +32,19 @@ namespace Home
         }
 
         [SerializeField] Entry[] items = Array.Empty<Entry>();
+        readonly List<Entry> runtimeItems = new();
+        int nextRuntimeId = 1000;
         internal System.Collections.Generic.IReadOnlyList<Entry> Entries => items;
+        internal int RuntimeTrashCount => runtimeItems.Count;
+
+        // Each collected spill is one load, with a fresh identity even after a pot breaks again.
+        internal Entry RegisterSoil(GameObject display)
+        {
+            var entry = new Entry { id = (HouseholdItemId)nextRuntimeId++, source = display.transform,
+                displayModel = display, shape = Shape.Soil, stackHeight = .025f };
+            runtimeItems.Add(entry);
+            return entry;
+        }
 
         /// <summary>아직 쓰레기통이나 쓰레받기에 들어가지 않은 쓰레기 개수 (빨래는 세지 않는다)</summary>
         public int LooseTrashCount
@@ -56,6 +69,12 @@ namespace Home
                         id = entry.id;
                         return true;
                     }
+                foreach (var entry in runtimeItems)
+                    if (entry.source != null && source.IsChildOf(entry.source))
+                    {
+                        id = entry.id;
+                        return true;
+                    }
             }
             id = HouseholdItemId.None;
             return false;
@@ -64,8 +83,12 @@ namespace Home
         internal Entry Find(HouseholdItemId id)
         {
             if (id != HouseholdItemId.None)
+            {
                 foreach (var entry in items)
                     if (entry.id == id) return entry;
+                foreach (var entry in runtimeItems)
+                    if (entry.id == id) return entry;
+            }
             return null;
         }
     }

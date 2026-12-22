@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MomsComing;
+using MomsComing.PlanterPrototype;
 using UnityEngine;
 using Entry = Home.HouseholdItems.Entry;
 
@@ -57,6 +58,7 @@ namespace Home
         HouseOpening opening;
         ItemReceiver receiver;
         Entry trash, garment;
+        SoilSpillEffect soil;
         Hanger hanger;
         readonly Dictionary<Collider, Hanger> slots = new();
         readonly Dictionary<Collider, Entry> litter = new();
@@ -164,6 +166,7 @@ namespace Home
             receiver = null;
             hanger = null;
             trash = null;
+            soil = null;
         }
 
         FocusResult Select(Action next, string prompt)
@@ -224,6 +227,17 @@ namespace Home
                 return FocusResult.Blocked;
             }
 
+            soil = collider.GetComponentInParent<SoilSpillEffect>();
+            if (soil)
+            {
+                if (HoldingDustpan && dustpan.CanReceiveSoil(soil))
+                    return Select(Action.Sweep, "[E] 흙 담기");
+                if (HeldTransform == null) FocusPrompt = "쓰레받이가 필요합니다";
+                else if (HoldingDustpan) FocusPrompt = soil.CanCollect
+                    ? "쓰레받이가 가득 찼습니다" : "흙이 쏟아지는 중입니다";
+                return FocusResult.Blocked;
+            }
+
             receiver = collider.GetComponentInParent<ItemReceiver>();
             if (receiver == null) return FocusResult.Ignore;
             if (receiver == dustpan && HeldTransform == null)
@@ -274,6 +288,11 @@ namespace Home
                     HoldingDustpan = false;
                     break;
                 case Action.Sweep:
+                    if (soil)
+                    {
+                        if (!HoldingDustpan || !dustpan.TryReceiveSoil(soil)) return false;
+                        break;
+                    }
                     if (!dustpan.TryReceive(trash.id)) return false;
                     trash.source.gameObject.SetActive(false);
                     break;
