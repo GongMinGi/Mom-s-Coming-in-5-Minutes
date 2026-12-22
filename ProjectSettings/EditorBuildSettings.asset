@@ -9,7 +9,7 @@ EditorBuildSettings:
     path: Assets/Scenes/MainMenu.unity
     guid: 213a18e46dedb354abd37ed367522872
   - enabled: 1
-    path: Assets/Scenes/House_Polishing.unity
-    guid: b2b9fc1c6b0d4552b735489c3c05cff8
+    path: Assets/Scenes/House.unity
+    guid: 66b599fa41ea42f08c8f899550770875
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

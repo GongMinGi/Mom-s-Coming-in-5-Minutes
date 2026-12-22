@@ -33,6 +33,9 @@ namespace MomsComing
         Warning = 26,
         ShortBeep = 27,
         LongBeep = 28,
+        DoorUnlock = 29,
+        MomSuspicious = 30,
+        FinalScolding = 31,
     }
 
     // Only sounds used by existing interactions are referenced in the build.

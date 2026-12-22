@@ -160,6 +160,9 @@ namespace MomsComing.PlanterPrototype
                 return;
             }
             ContactPoint contact = collision.GetContact(0);
+            // A new dynamic body can report the support it is lifting away from
+            // on the very first step. Only count an impact into that surface.
+            if (contact.normal.y > .7f && incomingVelocity.y > 0f) return;
             Fracture(contact.point, incomingVelocity);
         }
 

@@ -229,7 +229,7 @@ namespace MomsComing.MomAI
                 return;
             }
 
-            GUILayout.Label($"의심도 {conversation.Total}  ·  {ToneName(conversation.Tone)}  ·  답변 {conversation.Budget.Used}/{conversation.Budget.Limit}", big);
+            GUILayout.Label($"의심도 {conversation.Total}  ·  {MomCinematicDialogueView.ToneName(conversation.Tone)}  ·  답변 {conversation.Budget.Used}/{conversation.Budget.Limit}", big);
 
             scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
             var log = conversation.Log;
@@ -288,19 +288,6 @@ namespace MomsComing.MomAI
                 pendingText = draft.Trim();
             GUILayout.EndHorizontal();
             GUI.enabled = true;
-        }
-
-        private static string ToneName(Tone tone)
-        {
-            switch (tone)
-            {
-                case Tone.Angel: return "천사 엄마";
-                case Tone.Chilly: return "싸해짐";
-                case Tone.Angry: return "화남";
-                case Tone.Furious: return "분노";
-                case Tone.AboutToExplode: return "폭발 직전";
-                default: return "폭발";
-            }
         }
 
         private static string EndingName(Ending ending)

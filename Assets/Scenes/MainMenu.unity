@@ -1541,7 +1541,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 944da9e558f8df24e94e66ae69192790, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MomsComing.MainMenu
-  gameScene: House_Polishing
+  gameScene: House
   music: {fileID: 8300000, guid: 9f0d35ee7aea7ae418d089fa6aa63614, type: 3}
   startButton: {fileID: 839290331}
   settingsButton: {fileID: 916044280}

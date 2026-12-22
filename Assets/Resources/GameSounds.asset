@@ -187,3 +187,21 @@ MonoBehaviour:
     start: 0
     duration: 0.72
     gain: 1
+  - cue: 29
+    clip: {fileID: 8300000, guid: 63b62ee3bd5901847a8a4f6c4e136eb5, type: 3}
+    volume: 0.75
+    start: 0
+    duration: 0
+    gain: 1
+  - cue: 30
+    clip: {fileID: 8300000, guid: 03a8734d939a8454fb320faf6a2d3f5e, type: 3}
+    volume: 0.72
+    start: 0
+    duration: 0
+    gain: 6
+  - cue: 31
+    clip: {fileID: 8300000, guid: ce606ec0c6210f1488aa89504d788863, type: 3}
+    volume: 0.75
+    start: 0
+    duration: 0
+    gain: 1

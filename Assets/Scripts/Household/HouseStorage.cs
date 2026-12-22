@@ -5,11 +5,14 @@ namespace Home
 {
     public sealed class HouseStorage : MonoBehaviour
     {
+        public enum Area { KidsRoom, LivingRoomAndEntry }
+
         [System.Serializable]
         public struct Spot
         {
             public HouseOpening opening;
             public Transform anchor;
+            public Area area;
         }
 
         public HouseOpening[] panels;
@@ -22,7 +25,13 @@ namespace Home
         public void ResetRound()
         {
             foreach (var panel in panels) panel.SetOpen(false, true);
-            var spot = spots[Random.Range(0, spots.Length)];
+            // Give each occupied area an equal chance, regardless of its drawer count.
+            var kids = System.Array.FindAll(spots, s => s.area == Area.KidsRoom);
+            var shared = System.Array.FindAll(spots, s => s.area == Area.LivingRoomAndEntry);
+            var candidates = spots;
+            if (kids.Length > 0 && shared.Length > 0)
+                candidates = Random.Range(0, 2) == 0 ? kids : shared;
+            var spot = candidates[Random.Range(0, candidates.Length)];
             HidingPlace = spot.opening;
             glue.transform.SetParent(spot.anchor, false);
             glue.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);

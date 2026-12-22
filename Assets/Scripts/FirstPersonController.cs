@@ -115,8 +115,8 @@ namespace StarterAssets
 
 		private void Update()
 		{
-			JumpAndGravity();
 			GroundedCheck();
+			JumpAndGravity();
 			Move();
 		}
 
@@ -204,8 +204,12 @@ namespace StarterAssets
 				inputDirection = transform.right * _input.move.x + transform.forward * _input.move.y;
 			}
 
-			// move the player
-			_controller.Move(inputDirection.normalized * (_speed * Time.deltaTime) + new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+			// Integrate the whole frame so changing gravity or frame rate preserves jump height.
+			float endVelocity = Mathf.Max(-_terminalVelocity, _verticalVelocity + Gravity * Time.deltaTime);
+			float verticalStep = (_verticalVelocity + endVelocity) * .5f * Time.deltaTime;
+			var collisions = _controller.Move(inputDirection.normalized * (_speed * Time.deltaTime) + Vector3.up * verticalStep);
+			// A ceiling hit ends ascent immediately, even with upward speed left.
+			_verticalVelocity = (collisions & CollisionFlags.Above) != 0 ? Mathf.Min(0f, endVelocity) : endVelocity;
 			float speed = Vector3.ProjectOnPlane(_controller.velocity, Vector3.up).magnitude;
 			if (_controller.isGrounded && speed > .15f)
 				SoundLoop.Refresh(ref footsteps, this, Cue.Barefoot, Mathf.Clamp01(speed / MoveSpeed),
@@ -226,8 +230,9 @@ namespace StarterAssets
 				}
 
 				// Jump
-				if (_input.jump && _jumpTimeoutDelta <= 0.0f)
+				if (_input.jump && _jumpTimeoutDelta <= 0.0f && _verticalVelocity <= 0f)
 				{
+					_input.jump = false;
 					// the square root of H * -2 * G = how much velocity needed to reach desired height
 					_verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
 				}
@@ -251,12 +256,6 @@ namespace StarterAssets
 
 				// if we are not grounded, do not jump
 				_input.jump = false;
-			}
-
-			// apply gravity over time if under terminal (multiply by delta time twice to linearly speed up over time)
-			if (_verticalVelocity < _terminalVelocity)
-			{
-				_verticalVelocity += Gravity * Time.deltaTime;
 			}
 		}
 

@@ -54,10 +54,21 @@ namespace MomsComing.MomAI
         private Camera view;
         private Transform hand;
         private Coroutine running;
+        private bool suspicionHeard;
+
+        private void Suspect()
+        {
+            if (suspicionHeard) return;
+            suspicionHeard = true;
+            SoundManager.Play(Cue.MomSuspicious);
+        }
         private readonly List<HouseholdItemId> carriedLaundry = new List<HouseholdItemId>();
 
         /// <summary>행동을 재생하는 중이면 true. 이때는 플레이어가 대답을 보내지 못한다.</summary>
         public bool Busy => running != null;
+
+        // Both the cat and humanoid surfaces cover the living room.
+        public static NavMeshQueryFilter HumanPath => new() { agentTypeID = 0, areaMask = NavMesh.AllAreas };
 
         public MomWalker Walker => walker;
 
@@ -84,7 +95,7 @@ namespace MomsComing.MomAI
         private void AttachAgent()
         {
             if (GetComponent<NavMeshAgent>()) return;
-            if (!NavMesh.SamplePosition(transform.position, out var hit, 1.5f, NavMesh.AllAreas))
+            if (!NavMesh.SamplePosition(transform.position, out var hit, 1.5f, HumanPath))
             {
                 Debug.LogWarning("[MomActionDirector] 엄마 근처에 NavMesh가 없어 직선으로 이동한다. 바닥에 NavMeshSurface를 굽는다.", this);
                 return;
@@ -111,6 +122,7 @@ namespace MomsComing.MomAI
         public void Ask(IssueId? issue, Tone tone, bool warned = false)
         {
             if (Busy) return;
+            if (issue.HasValue || warned || tone != Tone.Angel) Suspect();
             running = StartCoroutine(AskRoutine(issue, tone, warned));
         }
 
@@ -166,7 +178,11 @@ namespace MomsComing.MomAI
 
             var seen = arrive();
             // 새 흔적을 찾으면 잠깐 굳은 얼굴을 한다. 그 뒤 표정은 다음 질문의 의심도가 정한다.
-            if (seen.Any(IsEvidence)) face.Flash(new MomMood(0, 40, 80), 2.5f);
+            if (seen.Any(IsEvidence))
+            {
+                Suspect();
+                face.Flash(new MomMood(0, 40, 80), 2.5f);
+            }
             yield return React(place, seen);
             // 본 것을 곱씹듯 잠시 더 보고 나서 돌아선다.
             walker.Pose.Play(MomPose.Idle);
@@ -385,7 +401,7 @@ namespace MomsComing.MomAI
             Vector3 from = shard.position;
             Vector3 outward = Flat(transform.position - under.transform.position).normalized;
             Vector3 to = under.transform.position + outward * .9f;
-            if (NavMesh.SamplePosition(to, out var floor, 1f, NavMesh.AllAreas)) to = floor.position;
+            if (NavMesh.SamplePosition(to, out var floor, 1f, HumanPath)) to = floor.position;
             to.y = .02f;
             for (float t = 0; t < 1f; t += Time.deltaTime)
             {
@@ -473,10 +489,10 @@ namespace MomsComing.MomAI
             for (int i = 0; i < 12; i++)
             {
                 var dir = Quaternion.Euler(0, i * 30f, 0) * Vector3.forward;
-                if (!NavMesh.SamplePosition(target + dir * distance, out var hit, .4f, NavMesh.AllAreas)) continue;
+                if (!NavMesh.SamplePosition(target + dir * distance, out var hit, .4f, HumanPath)) continue;
                 // 벽 너머 자리는 쓰지 않는다. 허리 높이에서 대상까지 막힌 데가 없어야 한다.
                 if (Blocked(hit.position, target)) continue;
-                if (!NavMesh.CalculatePath(transform.position, hit.position, NavMesh.AllAreas, path)
+                if (!NavMesh.CalculatePath(transform.position, hit.position, HumanPath, path)
                     || path.status != NavMeshPathStatus.PathComplete) continue;
                 float length = 0f;
                 for (int c = 1; c < path.corners.Length; c++) length += Vector3.Distance(path.corners[c - 1], path.corners[c]);

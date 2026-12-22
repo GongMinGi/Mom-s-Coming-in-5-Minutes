@@ -160,9 +160,9 @@ internal static class HouseRepairValidation
         }
     }
 
-    public static IEnumerable Play(HouseInteractionController house)
+    public static IEnumerable Play(HouseInteractionController house, bool storageOnly = false)
     {
-        CheckFloorPlacement(house);
+        if (!storageOnly) CheckFloorPlacement(house);
         bool integrated=house.gameObject.scene.name=="House";
         var p=house.planters;
         var r=p.repair;
@@ -203,10 +203,12 @@ internal static class HouseRepairValidation
             throw new InvalidOperationException("No clear view of glue "+store.HidingPlace.name+" "+point);
         }
         var all=new int[6];
-        for(int k=0;k<150;k++)
+        int draws = integrated ? 10000 : 150;
+        for(int k=0;k<draws;k++)
         {
             store.ResetRound();
             int i=Array.FindIndex(store.spots,s=>s.opening==store.HidingPlace);
+            Require(i >= 0 && bottle.transform.parent == store.spots[i].anchor, "glue anchor");
             if(all[i]++!=0) continue;
             var d=store.HidingPlace;
             var front=d.transform.TransformDirection(Vector3.down);
@@ -225,7 +227,19 @@ internal static class HouseRepairValidation
             Require(house.TryInteract(ray) && ctrl.HasGlue && !bottle.IsAvailable && !bottle.TryCollect(),"collect "+i);
         }
         Require(all.All(n=>n>0),"distribution");
+        if (integrated)
+        {
+            Require(store.spots.Count(s => s.area == HouseStorage.Area.LivingRoomAndEntry) == 1,
+                "one shared-area drawer");
+            for (int i = 0; i < store.spots.Length; i++)
+            {
+                bool entry = store.spots[i].area == HouseStorage.Area.LivingRoomAndEntry;
+                Require(entry == (store.spots[i].opening.name == "GlueDrawer"), "entry drawer assignment");
+                Require(Math.Abs((double)all[i] / draws - (entry ? .5 : .1)) < .025, "area odds " + i);
+            }
+        }
         Debug.Log("STORAGE PASS 18 toggles, closed/open glue, draws "+string.Join("/",all));
+        if (storageOnly) yield break;
         store.HidingPlace.SetOpen(true,true);
         Physics.SyncTransforms();
         var point=bottle.pickupCollider.bounds.center;

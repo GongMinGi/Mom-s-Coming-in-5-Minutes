@@ -341,9 +341,28 @@ namespace MomsComing.CatAI
             BeginMove(State.Roaming, floorPoints[floorIndex].position);
         }
 
+        bool restingForKickoff;
+
+        internal void RestForKickoff(Vector3 bed, Vector3 landing)
+        {
+            restingForKickoff = true;
+            transform.SetPositionAndRotation(bed, Quaternion.LookRotation(Vector3.ProjectOnPlane(landing-bed,Vector3.up)));
+            EnterState(State.LyingDown);
+        }
+
+        internal void JumpFromTable(Vector3 landing)
+        {
+            if (!restingForKickoff) return;
+            restingForKickoff = false;
+            var filter = new NavMeshQueryFilter { agentTypeID = CatRoomNavigation.AgentTypeId, areaMask = NavMesh.AllAreas };
+            if (NavMesh.SamplePosition(landing, out var floor, .5f, filter)) landing = floor.position;
+            SoundManager.PlayAt(Cue.CatAnnoyed, transform.position);
+            BeginMove(State.JumpingDown, landing);
+        }
+
         private void LateUpdate()
         {
-            if (state == State.Captured)
+            if (restingForKickoff || state == State.Captured)
             {
                 return;
             }

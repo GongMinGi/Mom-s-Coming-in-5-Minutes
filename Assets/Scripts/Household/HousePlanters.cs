@@ -11,6 +11,7 @@ namespace Home
     {
         public Transform table;
         public HouseRepair repair;
+        public HouseKickoff kickoff;
         public Transform[] balcony;
         public GameObject clay, fluted, porcelain;
         public Rigidbody pilea;
@@ -52,8 +53,10 @@ namespace Home
         readonly List<Plant> plants = new();
         readonly List<Pot> pots = new();
         readonly HeldItemShadows shadows = new();
+        static readonly Vector3 TableLaunch = new(1.14f, 1.62f, -2.65f);
         Slot[] slots;
         Transform round;
+        bool roundStarted;
         Plant heldPlant, focusedPlant;
         Pot heldPot, focusedPot;
         Slot focusedSlot;
@@ -162,7 +165,8 @@ namespace Home
                 if (choices[i].Pot == Ceramic.Clay && choices[i].Plant == Foliage.Pilea)
                     OriginalBalconyPileaPot = spawned.shell;
             }
-            Hero.Release();
+            if (!kickoff || !kickoff.isActiveAndEnabled || roundStarted) Hero.Release();
+            roundStarted = true;
             RefreshTargets();
         }
 
@@ -177,6 +181,9 @@ namespace Home
             pots.Add(pot);
             MakePlantAim(round, out pot.leaves, out pot.stalk);
             shell.Fractured += OnBroken;
+            // Give the base enough lift to clear the table edge before descending,
+            // even when a balcony pot replaces the original.
+            if (slot == slots[0]) shell.releaseVelocity = TableLaunch;
 
             // These art prefabs ship planted. Discard the bundled plant when the draw calls
             // for bare soil or for a different plant, without changing the shared prefab.
@@ -215,6 +222,20 @@ namespace Home
         {
             if (shell == Hero) IncidentOccurred = true;
             var pot = pots.Find(p => p.shell == shell);
+            // Direct fractures can happen before a pot starts falling. Carry all
+            // fragments over the free edge, retaining their different spins.
+            if (pot.slot == slots[0] && shell.transform.position.y >= table.position.y - .05f)
+            {
+                foreach (var piece in shell.ceramicShards)
+                {
+                    Vector3 scatter = piece.linearVelocity;
+                    piece.linearVelocity = TableLaunch + new Vector3(Mathf.Clamp(scatter.x, -.52f, .52f),
+                        0, Mathf.Clamp(scatter.z, -.45f, .45f));
+                }
+                if (shell.plantBody) shell.plantBody.linearVelocity += TableLaunch;
+            }
+            foreach (var piece in shell.ceramicShards)
+                StartCoroutine(SlideToFloor(piece, pot.slot == slots[0]));
             if (pot.plant != null)
             {
                 shell.looseSoil.SetParent(shell.debrisRoot, true);
@@ -227,10 +248,36 @@ namespace Home
             RefreshTargets();
         }
 
+        // When several pots break in the same spot, a piece can catch on a lip,
+        // loose roots or an older pile. Keep its slide going only until it lands.
+        System.Collections.IEnumerator SlideToFloor(Rigidbody piece, bool fromTable)
+        {
+            var hull = piece.GetComponent<Collider>();
+            var step = new WaitForFixedUpdate();
+            float floor = balcony[0].position.y;
+            var direction = fromTable ? new Vector3(.68f, 0, -.73f) : Vector3.right;
+            var outward = Vector3.ProjectOnPlane(piece.linearVelocity, Vector3.up).normalized;
+            direction = (direction + outward * .65f).normalized;
+            float until = Time.time + 2.5f;
+            while (Time.time < until)
+            {
+                yield return step;
+                if (!piece || !piece.gameObject.activeInHierarchy || piece.isKinematic || !hull.enabled) yield break;
+                var velocity = piece.linearVelocity;
+                if (Mathf.Abs(velocity.y) > .45f) continue;
+                // Sample the bottom of the convex hull, not the rotated mesh bounds.
+                if (hull.ClosestPoint(piece.position + Vector3.down * 5).y < floor + .012f) continue;
+                float speed = Vector3.Dot(velocity, direction);
+                if (speed < 1.3f)
+                    piece.linearVelocity += direction * Mathf.Min(1.3f - speed, 30f * Time.fixedDeltaTime);
+            }
+        }
+
         internal void KnockOffTable()
         {
             var shell = At(0);
             if (!shell || shell.IsReleased) return;
+            shell.releaseVelocity = TableLaunch;
             shell.Release();
             RefreshTargets();
             // A second repair needs a new bottle in the same cupboard.

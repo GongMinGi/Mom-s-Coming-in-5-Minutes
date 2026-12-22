@@ -232,7 +232,7 @@ public static class MenuFlowValidation
         yield return Press(UnityEngine.InputSystem.Key.Escape);
         Require(SceneManager.GetActiveScene().name == "MainMenu", "Esc does nothing more on the title");
         yield return Click(title, "Start");
-        yield return WaitForScene("House_Polishing");
+        yield return WaitForScene("House");
 
         // Game
         var menu = Find<GameMenu>();
@@ -241,6 +241,7 @@ public static class MenuFlowValidation
         var movement = Find<FirstPersonController>();
         settings = menu.GetComponentInChildren<SettingsPanel>(true);
         Require(menu && !menu.IsOpen && Time.timeScale == 1, "game starts running");
+        while (!movement.enabled) yield return null;
         yield return TurnCheck(movement, inputs);
 
         yield return Press(UnityEngine.InputSystem.Key.Escape);
@@ -292,7 +293,7 @@ public static class MenuFlowValidation
         yield return 10;
         menu = Find<GameMenu>();
         CheckAudio("bgm_gameplay");
-        Require(SceneManager.GetActiveScene().name == "House_Polishing" && !menu.IsOpen && Time.timeScale == 1, "restart reloads a running game");
+        Require(SceneManager.GetActiveScene().name == "House" && !menu.IsOpen && Time.timeScale == 1, "restart reloads a running game");
         yield return Press(UnityEngine.InputSystem.Key.Escape);
         yield return Click(menu, "Quit");
         Shot("5_quit");
@@ -302,7 +303,7 @@ public static class MenuFlowValidation
         CheckAudio("bgm_title");
         Require(Time.timeScale == 1 && Cursor.lockState == CursorLockMode.None, "quit returns to a usable title");
         yield return Click(title, "Start");
-        yield return WaitForScene("House_Polishing");
+        yield return WaitForScene("House");
         Require(Find<GameMenu>() && Time.timeScale == 1, "the loop can start again");
     }
 

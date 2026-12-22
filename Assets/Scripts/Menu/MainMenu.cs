@@ -10,7 +10,7 @@ namespace MomsComing
     public sealed class MainMenu : MonoBehaviour
     {
         [SerializeField, Tooltip("시작 버튼으로 여는 씬. Build Settings에 들어 있어야 한다.")]
-        private string gameScene = "House_Polishing";
+        private string gameScene = "House";
         [SerializeField, Tooltip("비워 두면 재생하지 않는다.")] private AudioClip music;
         [SerializeField] private Button startButton;
         [SerializeField] private Button settingsButton;

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using MomsComing;
 using MomsComing.MomAI;
 using MomsComing.PlanterPrototype;
 using UnityEditor;
@@ -25,31 +26,60 @@ public static class HouseMomSequenceValidation
     static HouseMomSequenceValidation() => EditorApplication.update += Tick;
 
     public static void Run() => RunScene(false);
+    public static void RunStorage()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Storage", true);
+    }
+    public static void RunMeter()
+    {
+        RunScene(false, meter: true);
+    }
+    public static void RunPhysics()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Physics", true);
+    }
+    public static void RunCuts()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Cuts", true);
+    }
+    public static void RunOutcomes()
+    {
+        RunScene(false);
+        SessionState.SetBool(Key + ".Outcomes", true);
+    }
     public static void RunDuringRepair() => RunScene(true);
     [MenuItem("Tools/Mom's Coming/Preview Mom Sequence (Offline)")]
     public static void RunVisual() => RunScene(false, true);
 
-    static void RunScene(bool duringRepair, bool visual = false)
+    static void RunScene(bool duringRepair, bool visual = false, bool meter = false)
     {
-        if (!Application.isBatchMode && !visual)
+        if (!Application.isBatchMode && !visual && !(meter && Environment.GetCommandLineArgs().Contains("HouseMomSequenceValidation.RunMeter")))
             throw new InvalidOperationException("Use -batchmode -executeMethod HouseMomSequenceValidation.Run or RunDuringRepair.");
         CheckClock();
+        SessionState.SetBool(Key + ".Storage", false);
+        SessionState.SetBool(Key + ".Meter", meter);
+        SessionState.SetBool(Key + ".Physics", false);
+        SessionState.SetBool(Key + ".Cuts", false);
+        SessionState.SetBool(Key + ".Outcomes", false);
         test = null;
         lastFrame = -1;
-        EditorSceneManager.OpenScene("Assets/Scenes/House_MomAdded.unity");
+        EditorSceneManager.OpenScene("Assets/Scenes/House.unity");
         var sequence = Object.FindFirstObjectByType<HouseMomSequence>();
         Require(sequence && sequence.momPrefab, "saved house scene has an arrival sequence and Mom prefab");
         sequence.promptApiKeyOnStart = visual;
-        sequence.countdown.reactionSeconds = visual ? .5f : .15f;
-        sequence.countdown.messageSeconds = visual ? 1.1f : .2f;
-        sequence.countdown.revealSeconds = visual ? .5f : .1f;
-        sequence.countdown.dockingSeconds = visual ? .5f : .1f;
+        sequence.countdown.reactionSeconds = 2.25f;
+        sequence.countdown.messageSeconds = 1.1f;
+        sequence.countdown.revealSeconds = .5f;
+        sequence.countdown.dockingSeconds = .5f;
         Directory.CreateDirectory("Logs");
         SessionState.SetBool(Key, true);
         SessionState.SetBool(Key + ".Repair", duringRepair);
         SessionState.SetBool(Key + ".Visual", visual);
         SessionState.SetFloat(Key + ".Started", (float)EditorApplication.timeSinceStartup);
-        if (visual) ShowGameView();
+        if (visual || (meter && !Application.isBatchMode)) ShowGameView();
         EditorApplication.EnterPlaymode();
     }
 
@@ -74,7 +104,7 @@ public static class HouseMomSequenceValidation
         try
         {
             bool visual = SessionState.GetBool(Key + ".Visual", false);
-            if (visual)
+            if (visual || (!Application.isBatchMode && SessionState.GetBool(Key + ".Meter", false)))
             {
                 if (!gameView) ShowGameView();
                 gameView.Repaint();
@@ -84,7 +114,8 @@ public static class HouseMomSequenceValidation
                 throw new TimeoutException("House mom sequence validation timed out.");
             if (!EditorApplication.isPlaying || Time.frameCount < 2 || lastFrame == Time.frameCount) return;
             lastFrame = Time.frameCount;
-            test ??= Check();
+            test ??= SessionState.GetBool(Key + ".Outcomes", false) ? CheckOutcomes() :
+                SessionState.GetBool(Key + ".Cuts", false) ? CheckCuts() : Check();
             if (test.MoveNext()) return;
             SessionState.SetBool(Key, false);
             if (visual)
@@ -157,7 +188,21 @@ public static class HouseMomSequenceValidation
             "runtime house, player, entrance and dialogue references resolve");
         Require(Object.FindObjectsByType<HouseMomSequence>(FindObjectsSortMode.None).Length == 1,
             "only one arrival sequence is present");
+        var kick = sequence.planters.kickoff;
+        var cuts = sequence.GetComponent<HouseCutPlayer>();
         var repair = sequence.repair;
+        Require(kick && kick.cat && kick.ball && cuts && !sequence.planters.Hero.IsReleased,
+            "the ball, resting cat and unreleased planter share one opening");
+        Require(kick.cat.IsRestingQuietly && Mathf.Abs(kick.cat.transform.position.y - sequence.planters.table.position.y) < .01f,
+            "Smirk rests at tabletop height");
+        var bankAsset = Resources.Load<CueBank>("GameSounds");
+        foreach (var pair in new[] { (Cue.CatAnnoyed, "sfx_cat_annoyed"), (Cue.DoorUnlock, "sfx_doorlock_success"),
+                     (Cue.MomSuspicious, "sfx_mom_suspicious"), (Cue.FinalScolding, "sfx_final_scolding") })
+            Require(bankAsset.effects.Single(e => e.cue == pair.Item1).clip.name == pair.Item2, "sound binding " + pair.Item2);
+        bool bank = false, jumped = false, tap = false;
+        var eye = repair.movement.CinemachineCameraTarget.transform;
+        var gaze = repair.house.viewCamera.transform;
+        Render(repair.house.viewCamera, "Foot");
         var clock = sequence.countdown;
         if (visual)
             Debug.Log($"HOUSE_MOM_POSES player={sequence.playerWaitingPosition:F3} outside={sequence.momOutsidePosition:F3} inside={sequence.momInsidePosition:F3}");
@@ -179,19 +224,39 @@ public static class HouseMomSequenceValidation
             SetField(sequence.dialogue, "apiReady", true);
             SetField(sequence.dialogue, "keyPrompt", false);
             modalUntil = Time.realtimeSinceStartup + 3f;
-            while ((!repair.movement.enabled || sequence.dialogue.IsKeyPromptVisible) && Time.realtimeSinceStartup < modalUntil)
+            while (sequence.dialogue.IsKeyPromptVisible && Time.realtimeSinceStartup < modalUntil)
                 yield return null;
-            Require(Time.timeScale > 0f && repair.movement.enabled && repair.cameraBrain.enabled &&
-                Cursor.lockState == CursorLockMode.Locked && !repair.house.IntroActive,
-                "successful upfront key loading restores the locked gameplay cursor and interaction");
+            yield return null;
+            Require(Time.timeScale > 0f && kick.InProgress, "upfront key loading resumes the opening");
         }
 
         bool reaction = false, message = false, reveal = false, docking = false, phoneCaptured = false;
-        float deadline = Time.realtimeSinceStartup + 12f;
+        float deadline = Time.realtimeSinceStartup + 32f;
         while (clock.Current != PlanterCountdown.Phase.Playing && Time.realtimeSinceStartup < deadline)
         {
+            if (kick.InProgress && Vector3.Distance(gaze.position, eye.position) > .001f)
+                throw new InvalidOperationException("Kickoff left first person at " + gaze.position);
+            if (!kick.Hit && Field<float>(kick, "elapsed") >= 1 &&
+                Vector3.Angle(gaze.forward, kick.ball.position - gaze.position) > .1f)
+                throw new InvalidOperationException("Lost sight of the football before impact.");
             if (!sequence.planters.Hero.IsBroken && clock.Current != PlanterCountdown.Phase.Waiting)
                 throw new InvalidOperationException("The countdown started before the real planter impact.");
+            if (!tap && Field<float>(kick, "elapsed") >= .5f)
+            {
+                tap = true;
+                Render(repair.house.viewCamera, "Tap");
+                CompareBall(kick);
+            }
+            if (kick.Rebounded && !kick.Hit && !bank)
+            {
+                bank = true;
+                Render(repair.house.viewCamera, "Wall");
+            }
+            if (sequence.planters.Hero.IsBroken && !jumped && kick.cat.transform.position.y is > .12f and < .63f)
+            {
+                jumped = true;
+                Render(repair.house.viewCamera, "Leap");
+            }
             switch (clock.Current)
             {
                 case PlanterCountdown.Phase.Reaction: reaction = true; break;
@@ -212,6 +277,12 @@ public static class HouseMomSequenceValidation
         }
         Require(sequence.planters.Hero.IsBroken && sequence.planters.IncidentOccurred,
             "the scene's automatic planter fall creates the real accident");
+        Require(sequence.planters.Hero.transform.position.y < sequence.planters.table.position.y - .25f,
+            "the opening pot clears the table before fracturing");
+        Require(bank && kick.Hit && !kick.ball.isKinematic && kick.ball.useGravity &&
+            kick.ball.GetComponent<SphereCollider>().enabled && !kick.ball.GetComponent<NavMeshObstacle>(),
+            "bank shot releases a dynamic ball without a navigation obstacle at " + kick.ball.position);
+        Require(jumped && kick.cat.transform.position.y < .1f, "cat jumps off and lands at " + kick.cat.transform.position);
         Require(reaction && message && reveal && docking && clock.Current == PlanterCountdown.Phase.Playing,
             "reaction, phone message, timer reveal and docking run in order");
         Require(clock.Remaining >= 299 && clock.Remaining <= 300 && !clock.IsExpired,
@@ -222,6 +293,17 @@ public static class HouseMomSequenceValidation
             "the gameplay cursor stays locked after the phone intro");
         Shot("Countdown");
         yield return null;
+        if (SessionState.GetBool(Key + ".Storage", false))
+        {
+            foreach (var step in HouseRepairValidation.Play(repair.house, storageOnly: true)) yield return step;
+            yield break;
+        }
+        if (SessionState.GetBool(Key + ".Physics", false))
+        {
+            var physics = CheckPhysics(sequence);
+            while (physics.MoveNext()) yield return null;
+            yield break;
+        }
 
         if (SessionState.GetBool(Key + ".Repair", false))
         {
@@ -273,9 +355,13 @@ public static class HouseMomSequenceValidation
         Vector3 beforeDirector = sequence.MomInstance.transform.position;
         var animator = sequence.MomInstance.GetComponentInChildren<Animator>(true);
         Require(animator && animator.runtimeAnimatorController, "the supplied Mom model and animation controller are instantiated");
-        deadline = Time.realtimeSinceStartup + 12f;
+        int shot = 0;
+        int[] marks = { 12, 36, 52, 92 };
+        deadline = Time.realtimeSinceStartup + 36f;
         while (!sequence.MomEntered && Time.realtimeSinceStartup < deadline)
         {
+            if (cuts.Playing && shot < marks.Length && cuts.Frame >= marks[shot])
+                Render(cuts.ShotCamera, "Lift" + marks[shot++]);
             doorOpened |= sequence.openings.Entrance.IsOpen;
             beforeDirector = sequence.MomInstance.transform.position;
             if (visual && !boundsLogged && sequence.MomInstance.activeSelf)
@@ -290,17 +376,24 @@ public static class HouseMomSequenceValidation
                 }
             }
             if (sequence.MomInstance.activeSelf && animator.GetCurrentAnimatorStateInfo(0).IsName("Walk"))
+            {
+                if (!walked && Vector3.Distance(sequence.MomInstance.transform.position, sequence.momOutsidePosition) > .04f)
+                    Render(camera, "Entrance");
                 walked |= Vector3.Distance(sequence.MomInstance.transform.position, sequence.momOutsidePosition) > .04f;
+            }
             yield return null;
         }
+        Require(shot == marks.Length && !cuts.Playing && camera.enabled, "elevator dolly restores gameplay camera");
         Require(doorOpened && walked && sequence.MomEntered,
             "the entrance opens and Mom crosses it while the FBX Walk animation plays");
         Require(Vector3.Distance(beforeDirector, sequence.momInsidePosition) < .03f,
             "Mom reaches her inside conversation position before navigation starts");
         // AttachAgent projects the entrance position onto the walkable floor after the door closes.
         var expected = sequence.momInsidePosition;
-        if (sequence.momActsInHouse && NavMesh.SamplePosition(beforeDirector, out var hit, 1.5f, NavMesh.AllAreas))
+        if (sequence.momActsInHouse)
         {
+            Require(NavMesh.SamplePosition(beforeDirector, out var hit, 1.5f, MomActionDirector.HumanPath),
+                "the humanoid surface reaches the inside of the door");
             var agent = sequence.MomInstance.GetComponent<NavMeshAgent>();
             Require(agent && agent.isOnNavMesh, "Mom can navigate the house after entering");
             expected = hit.position;
@@ -331,6 +424,12 @@ public static class HouseMomSequenceValidation
             yield return null;
         Require(!sequence.dialogue.IsLoading && conversation.Current != null && conversation.Log.Count > 0,
             "Mom speaks first and waits for the player's answer without network access");
+        if (SessionState.GetBool(Key + ".Meter", false))
+        {
+            var meter = CheckMeter(sequence.dialogue);
+            while (meter.MoveNext()) yield return null;
+            yield break;
+        }
         if (visual)
         {
             // Hold the real first question for visual review, with an editable Korean chat draft.
@@ -346,7 +445,8 @@ public static class HouseMomSequenceValidation
             // Feed the real focused IMGUI TextEditor so its native cache and rendered text agree.
             foreach (char character in sampleDraft)
             {
-                gameView.SendEvent(new Event {
+                gameView.SendEvent(new Event
+                {
                     type = EventType.KeyDown,
                     keyCode = KeyCode.None,
                     character = character,
@@ -380,5 +480,274 @@ public static class HouseMomSequenceValidation
         Require(!repair.movement.enabled && !repair.cameraBrain.enabled && repair.house.IntroActive,
             "the player continues waiting at the entrance during chat");
         yield return null;
+        var preview = CheckCuts();
+        while (preview.MoveNext()) yield return null;
+    }
+
+    static IEnumerator CheckMeter(MomCinematicDialogueView view)
+    {
+        var model = view.Conversation.Suspicion;
+        var bar = Field<object>(view, "suspicionBar");
+        int initial = model.Total;
+        void CheckState(int delta)
+        {
+            Require(Field<int>(bar, "score") == model.Total && Field<Tone>(bar, "tone") == model.Tone &&
+                Field<int>(bar, "delta") == delta &&
+                Mathf.Abs(Field<float>(bar, "fill") - model.Total / (float)model.Limit) < .001f,
+                $"meter follows AI score {model.Total}, mood {model.Tone} and change {delta}");
+        }
+        float until = Time.unscaledTime + 1.6f;
+        while (Time.unscaledTime < until) yield return null;
+        CheckState(0);
+        Shot("MeterStart");
+        yield return null;
+        yield return null;
+        model.AddContradiction(IssueId.Pot, "Test", true);
+        int increase = model.Total - initial;
+        Require(increase > 0, "contradiction raises suspicion");
+        until = Time.unscaledTime + .52f;
+        while (Time.unscaledTime < until) yield return null;
+        CheckState(increase);
+        Shot("MeterRise");
+        yield return null;
+        yield return null;
+        model.Cancel(model.Contradictions.Last());
+        until = Time.unscaledTime + .52f;
+        while (Time.unscaledTime < until) yield return null;
+        CheckState(-increase);
+        Shot("MeterFall");
+        yield return null;
+        yield return null;
+        model.SetInitialSuspicion(int.MaxValue);
+        until = Time.unscaledTime + 1.6f;
+        while (Time.unscaledTime < until) yield return null;
+        CheckState(0);
+        Shot("MeterFull");
+        yield return null;
+        yield return null;
+    }
+
+    // Inject only the verdict and use production dialogue, camera, pause and title transitions.
+    static IEnumerator CheckOutcomes()
+    {
+        foreach (var verdict in new[] { Ending.Caught, Ending.Happy })
+        {
+            if (verdict == Ending.Happy)
+            {
+                Object.FindFirstObjectByType<MainMenu>().StartGame();
+                while (!Object.FindFirstObjectByType<HouseMomSequence>()) yield return null;
+                yield return null;
+            }
+            var seq = Object.FindFirstObjectByType<HouseMomSequence>();
+            var cuts = seq.GetComponent<HouseCutPlayer>();
+            var menu = Object.FindFirstObjectByType<GameMenu>();
+            if (verdict == Ending.Caught)
+            {
+                Render(seq.repair.house.viewCamera, "Foot");
+                while (Field<float>(seq.planters.kickoff, "elapsed") < .48f) yield return null;
+                Render(seq.repair.house.viewCamera, "Tap");
+                while (Field<float>(seq.planters.kickoff, "elapsed") < 1.015f) yield return null;
+                Render(seq.repair.house.viewCamera, "Strike");
+            }
+            Time.timeScale = 3;
+            seq.FinishCountdownNow();
+            while (!seq.dialogue.IsKeyPromptVisible) yield return null;
+            seq.dialogue.BeginPreviewForTesting();
+            if (verdict == Ending.Happy) Time.timeScale = 1;
+            typeof(MomConversation).GetMethod("End", Private).Invoke(seq.dialogue.Conversation, new object[] { verdict });
+            Field<Queue<string>>(seq.dialogue, "subtitles").Clear();
+            SetField(seq.dialogue, "subtitleUntil", 0f);
+            while (!cuts.Playing) yield return null;
+            Require(!seq.dialogue.enabled && cuts.ShotCamera.transform.parent.name == (verdict == Ending.Caught ? "Failure" : "Happy"),
+                verdict + " triggers the matching cut without the chat overlay");
+            menu.Open();
+            yield return null;
+            float frame = cuts.Frame;
+            yield return null;
+            Require(cuts.Frame == frame && AudioListener.pause, "pause holds the ending and its soundtrack");
+            menu.Resume();
+            var sources = cuts.ShotCamera.transform.parent.GetComponents<AudioSource>();
+            if (verdict == Ending.Happy)
+            {
+                Require(cuts.happyMusic && cuts.happyMusic.name == "bgm_happy_ending" &&
+                    sources.Length == 2 && sources.Any(s => s.clip.name == "HappyFoley"),
+                    "happy ending has separate music and effects");
+                var music = sources.Single(s => s.clip == cuts.happyMusic);
+                Require(!music.loop && music.pitch == 1 && !music.ignoreListenerPause,
+                    "original tempo, one play, follows game pause");
+                foreach (int marker in new[] { 58, 78, 273 })
+                {
+                    while (cuts.Playing && cuts.Frame < marker) yield return null;
+                    Require(cuts.Playing, "reached happy frame " + marker);
+                    float cursor = music.timeSamples / (float)music.clip.frequency;
+                    float expected = Mathf.Max(0, (cuts.Frame - 62) / 30f);
+                    Debug.Log($"HAPPY_MUSIC frame={cuts.Frame:F2} cursor={cursor:F3} expected={expected:F3} dsp={AudioSettings.dspTime:F3}");
+                    if (AudioSettings.dspTime > 0)
+                        Require(Mathf.Abs(cursor - expected) < .1f, "music tracks the stamp, reveal and wink");
+                }
+            }
+            else Require(sources.Length == 1 && sources[0].clip == cuts.failure.sound, "failure keeps its own track");
+            while (cuts) yield return null;
+            yield return null;
+            Require(Object.FindFirstObjectByType<MainMenu>() && Time.timeScale == 1, verdict + " returns to title");
+        }
+    }
+
+    static IEnumerator CheckPhysics(HouseMomSequence sequence)
+    {
+        var pots = sequence.planters;
+        var repair = sequence.repair;
+        var player = repair.movement;
+        var controller = player.GetComponent<CharacterController>();
+        int failures = 0;
+        void CheckFloor(BreakablePlanter shell, string label)
+        {
+            int offFloor = 0;
+            foreach (var piece in shell.ceramicShards)
+            {
+                var mesh = piece.GetComponent<MeshFilter>();
+                float low = mesh.sharedMesh.vertices.Min(v => mesh.transform.TransformPoint(v).y);
+                if (!piece.isKinematic && Mathf.Abs(low) < .025f && piece.GetComponent<PlanterShardInteractable>().CanPickUp) continue;
+                Debug.Log($"SHARD_FAIL {label} {piece.name} bottom={low:F3} center={piece.position:F3}");
+                offFloor++;
+            }
+            Debug.Log($"SHARD_TEST {label} {shell.transform.parent.name} broken={shell.IsBroken} location={shell.transform.position:F3} missed={offFloor}");
+            failures += offFloor;
+        }
+        CheckFloor(pots.Hero, "opening");
+        Time.captureFramerate = 60;
+        float capsule = controller.height;
+        var center = controller.center;
+        Require(Mathf.Abs(center.y - capsule * .5f) < .001f && capsule < 1.2f, "child capsule ends at the feet");
+        if (Physics.SphereCast(controller.bounds.center, controller.radius, Vector3.up, out var overhead, 3f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            Debug.Log($"PLAYER_OVERHEAD {overhead.collider.name} y={overhead.point.y:F3}");
+        foreach (float size in new[] { 1.8f, capsule })
+        {
+            controller.height = size;
+            controller.center = Vector3.up * (.5f * size);
+            bool hitHead = false;
+            float until = Time.time + .3f;
+            while (Time.time < until) yield return null;
+            float start = Time.time, floor = player.transform.position.y, height = 0;
+            repair.inputs.JumpInput(true);
+            do
+            {
+                yield return null;
+                hitHead |= (controller.collisionFlags & CollisionFlags.Above) != 0;
+                height = Mathf.Max(height, player.transform.position.y - floor);
+            } while ((!controller.isGrounded || height < .01f) && Time.time < start + 1.5f);
+            Debug.Log($"PLAYER_JUMP capsule={size:F2} hitHead={hitHead} height={height:F3} duration={Time.time - start:F3}");
+            if (size == capsule) Require(!hitHead && height > 1.14f && height < 1.23f && Time.time - start < .66f && controller.isGrounded,
+                "one press clears the intended height and lands promptly");
+        }
+        Time.captureFramerate = 20;
+        float untilNext;
+        var table = pots.table.position;
+        for (int i = 0; i < 6; i++)
+        {
+            int index = i + 1;
+            var shell = pots.At(index);
+            var side = new Ray(pots.balcony[i].position + new Vector3(.55f,.14f,0), Vector3.left);
+            Require(repair.house.TryInteract(side) && pots.Held &&
+                repair.house.TryInteract(new Ray(table + Vector3.up * 1.25f, Vector3.down)) && pots.At(0) == shell,
+                "move balcony pot to table " + index);
+            if (i % 2 == 0) typeof(Home.HousePlanters).GetMethod("KnockOffTable", Private).Invoke(pots, null);
+            else pots.TryFracture(0);
+            untilNext = Time.time + 3;
+            while (Time.time < untilNext) yield return null;
+            CheckFloor(shell, "table-" + index);
+            if (!shell.IsBroken) break;
+        }
+        pots.RestartRound();
+        var balcony = Enumerable.Range(1, 6).Select(pots.At).ToArray();
+        for (int i = 1; i <= 6; i++) pots.TryFracture(i);
+        untilNext = Time.time + 3;
+        while (Time.time < untilNext) yield return null;
+        for (int i = 0; i < 6; i++) CheckFloor(balcony[i], "balcony-" + (i + 1));
+        Require(failures == 0, "every ceramic shard settled on the floor and can be picked up");
+    }
+
+    static IEnumerator CheckCuts()
+    {
+        var sequence = Object.FindFirstObjectByType<HouseMomSequence>();
+        var cuts = sequence.GetComponent<HouseCutPlayer>();
+        var camera = sequence.repair.house.viewCamera;
+        foreach (var cut in new[] { cuts.failure, cuts.happy })
+        {
+            var play = cuts.Play(cut, camera);
+            Require(play.MoveNext(), "ending opens");
+            var data = JsonUtility.FromJson<HouseCutPlayer.Timeline>(cut.timeline.text);
+            foreach (int frame in Enumerable.Range(0, data.camera.Length))
+            {
+                cuts.Sample(frame);
+                if (new[] { 14, 32, 58, 78, 119, 166, 204, 252, 274 }.Contains(frame))
+                {
+                    yield return null;
+                    Render(cuts.ShotCamera, cut.timeline.name + frame);
+                    foreach (var m in cuts.ShotCamera.transform.parent.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        Debug.Log($"POSE {cut.timeline.name} {frame} {m.name} {m.bones.First(b => b.name == "Head").position}");
+                }
+            }
+            cuts.Stop();
+            Require(camera.enabled && !cuts.Playing, "all frames sampled and camera restored for " + cut.timeline.name);
+        }
+    }
+
+    static void CompareBall(HouseKickoff kick)
+    {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var lamp = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).First(l => l.type == LightType.Directional);
+        Color warm = lamp.color;
+        var ambient = RenderSettings.ambientMode;
+        Color sky = RenderSettings.ambientSkyColor;
+        var camera = new GameObject("Comparison").AddComponent<Camera>();
+        camera.enabled = false;
+        var sample = Object.Instantiate(kick.ball.GetComponentInChildren<MeshRenderer>().gameObject);
+        try
+        {
+            Vector3 center = kick.cat.transform.position;
+            sample.transform.position = center + new Vector3(-.24f, .11f, -.30f);
+            camera.transform.position = center + new Vector3(1, .46f, -.72f);
+            camera.transform.LookAt(center + new Vector3(-.10f, .10f, -.14f));
+            camera.fieldOfView = 27;
+            Render(camera, "CompareWarm");
+            lamp.color = Color.white;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.gray;
+            Render(camera, "CompareNeutral");
+        }
+        finally
+        {
+            lamp.color = warm;
+            RenderSettings.ambientMode = ambient;
+            RenderSettings.ambientSkyColor = sky;
+            Object.Destroy(sample);
+            Object.Destroy(camera.gameObject);
+        }
+    }
+
+    static void Render(Camera camera, string label)
+    {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var rt = RenderTexture.GetTemporary(768, 432, 24);
+        var old = RenderTexture.active;
+        var target = camera.targetTexture;
+        var buffer = new Texture2D(768, 432, TextureFormat.RGB24, false);
+        try
+        {
+            camera.targetTexture = rt;
+            camera.Render();
+            RenderTexture.active = rt;
+            buffer.ReadPixels(new Rect(0, 0, 768, 432), 0, 0);
+            File.WriteAllBytes("Logs/House-" + label + ".png", buffer.EncodeToPNG());
+        }
+        finally
+        {
+            camera.targetTexture = target;
+            RenderTexture.active = old;
+            RenderTexture.ReleaseTemporary(rt);
+            Object.Destroy(buffer);
+        }
     }
 }

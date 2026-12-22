@@ -119,6 +119,7 @@ namespace MomsComing.MomAI
         }
 
         public Tone Tone => ToneOf(Total);
+        public int Limit => rules.caughtThreshold;
 
         public static Tone ToneOf(int total)
         {

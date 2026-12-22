@@ -25,12 +25,12 @@ namespace MomsComing.MomAI
         public static MomFollowView Create(Camera view, Vector3 feet, Transform mom)
         {
             var go = new GameObject("Player · follows Mom");
-            if (NavMesh.SamplePosition(feet, out var hit, 1.5f, NavMesh.AllAreas)) feet = hit.position;
+            if (NavMesh.SamplePosition(feet, out var hit, 1.5f, MomActionDirector.HumanPath)) feet = hit.position;
             go.transform.position = feet;
             var follow = go.AddComponent<MomFollowView>();
             follow.view = view;
             follow.mom = mom;
-            if (NavMesh.SamplePosition(feet, out _, .2f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(feet, out _, .2f, MomActionDirector.HumanPath))
             {
                 follow.agent = go.AddComponent<NavMeshAgent>();
                 follow.agent.radius = .25f;

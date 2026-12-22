@@ -36,6 +36,10 @@ namespace MomsComing.MomAI
         public int FinalSuspicion { get; private set; }
         public GameObject MomInstance => mom;
 
+        HouseCutPlayer cuts;
+        HouseKickoff kickoff;
+        GameMenu menu;
+        double clockTime;
         PlanterCountdownView clockView;
         GameObject mom;
         Animator animator;
@@ -73,6 +77,15 @@ namespace MomsComing.MomAI
             vacuum = FindAnyObjectByType<RobotVacuumDrive>();
             if (vacuum) vacuumHome = vacuum.transform.position;
             roundHero = planters.Hero;
+            menu = FindAnyObjectByType<GameMenu>();
+            cuts = GetComponent<HouseCutPlayer>();
+            if (cuts) dialogue.ConversationEnded += EndRound;
+            kickoff = planters.kickoff;
+            if (kickoff && kickoff.isActiveAndEnabled)
+            {
+                BlockGameplay(true);
+                kickoff.Begin(planters);
+            }
             if (promptApiKeyOnStart)
             {
                 BlockGameplay(true);
@@ -83,14 +96,16 @@ namespace MomsComing.MomAI
 
         void Update()
         {
-            if (clockView == null) return;
+            if (clockView == null || (menu && menu.IsOpen)) return;
+            // Repair can change timeScale. Only an explicit pause should stop the round clock.
+            clockTime += Time.unscaledDeltaTime;
 #if ENABLE_INPUT_SYSTEM
             var keys = Keyboard.current;
             if (keys?.f9Key.wasPressedThisFrame == true) FinishCountdownNow();
 #if UNITY_EDITOR || DEBUG
             if (!ArrivalStarted && countdown.InIntro && keys?.f8Key.wasPressedThisFrame == true)
             {
-                countdown.SkipIntro(Time.realtimeSinceStartupAsDouble);
+                countdown.SkipIntro(clockTime);
                 clockView.StopNotification();
             }
 #endif
@@ -115,10 +130,11 @@ namespace MomsComing.MomAI
             if (vacuum && (vacuum.transform.position - vacuumHome).sqrMagnitude > .04f) vacuumWasRun = true;
             bool keyPrompt = dialogue.IsKeyPromptVisible;
             PauseForKey(keyPrompt);
+            if (!keyPrompt && kickoff && kickoff.InProgress) kickoff.Advance();
             if (!keyPrompt && (countdown.Current != PlanterCountdown.Phase.Waiting || (roundHero && roundHero.IsBroken)))
             {
                 var before = countdown.Current;
-                countdown.Tick(Time.realtimeSinceStartupAsDouble);
+                countdown.Tick(clockTime);
                 if (before != PlanterCountdown.Phase.Message && countdown.Current == PlanterCountdown.Phase.Message)
                     clockView.Notify();
             }
@@ -127,7 +143,7 @@ namespace MomsComing.MomAI
                 StartArrival();
                 return;
             }
-            BlockGameplay(keyPrompt || countdown.InIntro);
+            BlockGameplay(keyPrompt || countdown.InIntro || (kickoff && kickoff.InProgress));
         }
 
         void ResolveEntrancePositions()
@@ -169,6 +185,7 @@ namespace MomsComing.MomAI
         {
             if (ArrivalStarted) return;
             ArrivalStarted = true;
+            if (kickoff) kickoff.Finish();
             FinalSuspicion = GameplaySuspicionManager.Instance.CaptureForConversation();
             // Aborting restores the repair camera and controls before entrance takes ownership.
             if (repair.Controller.IsActive) repair.Controller.AbortRepair();
@@ -193,7 +210,7 @@ namespace MomsComing.MomAI
             direction.y = 0;
             root.SetPositionAndRotation(playerWaitingPosition, Quaternion.LookRotation(direction));
             if (character) character.enabled = enabledBefore;
-            // The entrance camera is fixed, so neither Cinemachine damping nor stale mouse input can turn it.
+            // Keep the established doorway framing while Cinemachine is suspended.
             Camera camera = repair.house.viewCamera;
             foreach (var carried in camera.GetComponentsInChildren<Renderer>())
                 if (carried.enabled)
@@ -213,8 +230,10 @@ namespace MomsComing.MomAI
             var entrance = openings.Entrance;
             entrance.SetOpen(false, true);
             entrance.shortcut = UnityEngine.InputSystem.Key.None;
+            if (cuts) yield return cuts.Play(cuts.arrival,repair.house.viewCamera);
+            SoundManager.Play(Cue.DoorUnlock);
             dialogue.SetSubtitle("[현관문 잠금이 풀리는 소리]");
-            yield return new WaitForSecondsRealtime(.65f);
+            yield return new WaitForSeconds(.65f);
             entrance.Open();
             // Let the leaf clear the doorway before the character crosses its plane.
             while (entrance.IsMoving) yield return null;
@@ -227,10 +246,21 @@ namespace MomsComing.MomAI
                 animator.Play("Walk", 0, 0);
             }
             dialogue.SetSubtitle("엄마  ·  엄마 왔다~");
+            var eye = repair.house.viewCamera.transform;
+            var waitingEye = playerWaitingPosition + Vector3.up * 1.15f;
+            var approach = momInsidePosition - momOutsidePosition;
             while (Vector3.Distance(mom.transform.position, momInsidePosition) > .015f)
             {
                 mom.transform.position = Vector3.MoveTowards(mom.transform.position, momInsidePosition,
-                    walkSpeed * Time.unscaledDeltaTime);
+                    walkSpeed * Time.deltaTime);
+                if (cuts)
+                {
+                    float progress = Vector3.Distance(mom.transform.position, momOutsidePosition) / approach.magnitude;
+                    float dolly = Mathf.Sin(Mathf.PI * progress);
+                    Vector3 position = waitingEye - (approach.normalized * .23f + Vector3.up * .13f) * dolly;
+                    var target = mom.transform.position + Vector3.up * Mathf.Lerp(1.24f, 1.50f, progress);
+                    eye.SetPositionAndRotation(position, Quaternion.LookRotation(target - position));
+                }
                 yield return null;
             }
             Vector3 towardPlayer = playerWaitingPosition - mom.transform.position;
@@ -239,18 +269,18 @@ namespace MomsComing.MomAI
             while (Quaternion.Angle(mom.transform.rotation, facing) > 1f)
             {
                 mom.transform.rotation = Quaternion.RotateTowards(mom.transform.rotation, facing,
-                    220f * Time.unscaledDeltaTime);
+                    220f * Time.deltaTime);
                 yield return null;
             }
             // 귀가 인사는 편하게 선 자세로 한다. 목 긋기(Threatening)는 위협·분노 때만 쓴다.
             if (animator) new MomAnimatorBridge(animator).Play(MomPose.Idle);
             // 엄마가 문 앞을 완전히 벗어나고 돌아선 다음에 문을 닫는다.
-            yield return new WaitForSecondsRealtime(.3f);
+            yield return new WaitForSeconds(.3f);
             entrance.Close();
             while (entrance.IsMoving) yield return null;
             MomEntered = true;
             if (momActsInHouse) dialogue.SetDirector(CreateDirector());
-            yield return new WaitForSecondsRealtime(.45f);
+            yield return new WaitForSeconds(.45f);
             dialogue.BeginConversation();
         }
 
@@ -277,6 +307,25 @@ namespace MomsComing.MomAI
                 trashBin = trash
             }, repair.house.viewCamera, playerWaitingPosition);
             return director;
+        }
+
+        void EndRound(Ending ending)
+        {
+            dialogue.ConversationEnded -= EndRound;
+            StartCoroutine(ShowEnding(ending));
+        }
+
+        IEnumerator ShowEnding(Ending ending)
+        {
+            // Keep the two intermediate verdicts and their authored lines distinct.
+            if (ending == Ending.Caught || ending == Ending.Happy)
+            {
+                dialogue.enabled = false;
+                if (ending == Ending.Caught) SoundManager.Play(Cue.FinalScolding);
+                yield return cuts.Play(ending == Ending.Happy ? cuts.happy : cuts.failure, repair.house.viewCamera);
+            }
+            else yield return new WaitForSeconds(2.5f);
+            if (menu) menu.ReturnToMainMenu();
         }
 
         void PauseForKey(bool value)
@@ -312,11 +361,13 @@ namespace MomsComing.MomAI
                 inputs.jump = inputs.sprint = false;
             }
             Cursor.lockState = block ? CursorLockMode.None : previousLock;
-            Cursor.visible = block || wasVisible;
+            Cursor.visible = block ? dialogue && (dialogue.IsKeyPromptVisible || dialogue.IsConversationActive) &&
+                dialogue.enabled : wasVisible;
         }
 
         void OnGUI()
         {
+            if (menu && menu.IsOpen) return;
             if (!ArrivalStarted) clockView?.Draw(countdown);
             if (!showTestingControls || ArrivalStarted) return;
             var oldColor = GUI.backgroundColor;
@@ -329,6 +380,8 @@ namespace MomsComing.MomAI
         void OnDisable()
         {
             StopAllCoroutines();
+            if (dialogue) dialogue.ConversationEnded -= EndRound;
+            if (cuts) cuts.Stop();
             PauseForKey(false);
             BlockGameplay(false);
             foreach (var carried in hiddenCarriedRenderers)

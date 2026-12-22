@@ -11,7 +11,7 @@ namespace MomsComing.MomAI
 {
     /// <summary>
     /// House scene dialogue presentation. Reuses the test scene's authoritative conversation and AI
-    /// protocol, while presenting only cinematic subtitles and a chat bar to the player.
+    /// protocol for the suspicion meter, cinematic subtitles and chat input.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MomCinematicDialogueView : MonoBehaviour
@@ -62,6 +62,7 @@ namespace MomsComing.MomAI
         private bool endingReported;
         private Font font;
         private GUIStyle label, small, title, subtitleStyle, subtitleShadowStyle, field, button;
+        private readonly SuspicionBar suspicionBar = new SuspicionBar();
 #if ENABLE_LEGACY_INPUT_MANAGER
         private bool ownsImeMode;
         private IMECompositionMode previousImeMode;
@@ -191,6 +192,7 @@ namespace MomsComing.MomAI
             draft = status = subtitle = "";
             failedText = null;
             conversation.Start();
+            suspicionBar.Reset(conversation.Suspicion);
             RewriteAndPresent(0);
             focusChat = true;
             Cursor.lockState = CursorLockMode.None;
@@ -199,6 +201,7 @@ namespace MomsComing.MomAI
 
         private void Update()
         {
+            if (AudioListener.pause) return;
 #if ENABLE_INPUT_SYSTEM
             if (imeKeyboard != Keyboard.current)
             {
@@ -227,6 +230,7 @@ namespace MomsComing.MomAI
             if (beginRequested && apiReady && !active) StartConversation();
 
             if (!active) return;
+            if (!keyPrompt) suspicionBar.Tick(conversation.Suspicion, Time.unscaledDeltaTime);
 
             if (subtitles.Count > 0 && Time.unscaledTime >= subtitleUntil)
             {
@@ -249,6 +253,7 @@ namespace MomsComing.MomAI
             }
 
             if (!endingReported && conversation.Ending != Ending.None && !client.Busy
+                && (!director || (finishPlayed && !director.Busy))
                 && subtitles.Count == 0 && Time.unscaledTime >= subtitleUntil)
             {
                 endingReported = true;
@@ -440,6 +445,7 @@ namespace MomsComing.MomAI
 
         private void OnGUI()
         {
+            if (AudioListener.pause) return;
             if (!keyPrompt && !active && !arrivalPresentation)
             {
                 RestoreImeMode();
@@ -536,6 +542,8 @@ namespace MomsComing.MomAI
                 GUI.Label(subtitleRect, subtitle, subtitleStyle);
             }
             if (!active) return;
+            if (!keyPrompt && Event.current.type == EventType.Repaint)
+                suspicionBar.Draw(width - 36f, 68f, label);
 
             string hint = conversation.Ending != Ending.None ? EndingName(conversation.Ending)
                 : conversation.IsWaitingForVisit ? "엄마가 확인하러 가고 있어요…"
@@ -591,6 +599,124 @@ namespace MomsComing.MomAI
             }
         }
 
+
+        internal static string ToneName(Tone tone) => tone switch
+        {
+            Tone.Angel => "천사 엄마",
+            Tone.Chilly => "싸해짐",
+            Tone.Angry => "화남",
+            Tone.Furious => "분노",
+            Tone.AboutToExplode => "폭발 직전",
+            _ => "폭발"
+        };
+
+        // Read the conversation's total once per update. Repaints never advance the animation.
+        private sealed class SuspicionBar
+        {
+            private static readonly Color Coral = new Color32(255, 120, 109, 255);
+            private GUIStyle heading, number, badge;
+            private int score, limit, delta;
+            private float from, fill, elapsed;
+            private string valueText, deltaText;
+            private Tone tone;
+            private Color accent;
+
+            public void Reset(MomSuspicion suspicion)
+            {
+                limit = Mathf.Max(1, suspicion.Limit);
+                SetScore(suspicion.Total);
+                fill = from = Mathf.Clamp01((float)score / limit);
+                delta = 0;
+            }
+
+            private void SetScore(int value)
+            {
+                score = value;
+                valueText = $"{score} / {limit}";
+                tone = MomSuspicion.ToneOf(score);
+                accent = tone switch
+                {
+                    Tone.Angel => Mint,
+                    Tone.Chilly => new Color32(153, 218, 255, 255),
+                    Tone.Angry => Amber,
+                    Tone.Furious => new Color32(255, 152, 86, 255),
+                    Tone.AboutToExplode => Coral,
+                    _ => new Color32(255, 94, 125, 255)
+                };
+            }
+
+            public void Tick(MomSuspicion suspicion, float dt)
+            {
+                int next = suspicion.Total;
+                if (score != next)
+                {
+                    delta = next - score;
+                    deltaText = delta.ToString("+0;-0;0");
+                    from = fill;
+                    elapsed = 0;
+                    SetScore(next);
+                }
+                if (delta == 0) return;
+                elapsed += dt;
+                fill = Mathf.SmoothStep(from, Mathf.Clamp01((float)score / limit), elapsed / .38f);
+                if (elapsed >= 1.45f) delta = 0;
+            }
+
+            public void Draw(float right, float top, GUIStyle label)
+            {
+                heading ??= new GUIStyle(label) { fontSize = 21, fontStyle = FontStyle.Bold, wordWrap = false };
+                number ??= new GUIStyle(heading) { alignment = TextAnchor.MiddleRight };
+                badge ??= new GUIStyle(heading) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
+
+                float x = right - 444f;
+                Box(new Rect(x, top + 5, 444, 96), new Color(0, 0, 0, .24f), 26);
+                Box(new Rect(x, top, 444, 96), new Color(Paper.r, Paper.g, Paper.b, .65f), 26);
+                Box(new Rect(x + 2, top + 2, 440, 92), Ink, 24);
+                DrawEyes(x + 48, top + 48);
+                Text(new Rect(x + 91, top + 12, 130, 36), "엄마 의심도", heading, Paper);
+                var mood = new Rect(x + 222, top + 16, 88, 30);
+                Box(mood, accent, 15);
+                Text(mood, ToneName(tone), badge, Ink);
+                Text(new Rect(right - 134, top + 12, 112, 36), valueText, number, Paper);
+
+                var track = new Rect(x + 92, top + 57, 330, 18);
+                Box(track, new Color32(72, 94, 93, 255), 9);
+                if (fill > 0)
+                    Box(new Rect(track.x, track.y, track.width * fill, track.height), accent, Mathf.Min(9, track.width * fill / 2));
+                if (delta == 0) return;
+
+                float fade = Mathf.SmoothStep(1, 0, (elapsed - 1.1f) / .35f);
+                var change = new Rect(right - 84, top + 104 - 7 * (1 - fade), 68, 33);
+                Color tint = GUI.color;
+                GUI.color = new Color(1, 1, 1, fade);
+                Box(change, delta > 0 ? Coral : Mint, 16);
+                Text(change, deltaText, badge, Ink);
+                GUI.color = tint;
+            }
+
+            private void DrawEyes(float x, float y)
+            {
+                Box(new Rect(x - 31, y - 31, 62, 62), accent, 31);
+                float slant = tone switch
+                {
+                    Tone.Angel => -9, Tone.Chilly => 0, Tone.Angry => 12,
+                    Tone.Furious => 21, _ => 31
+                };
+                var matrix = GUI.matrix;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float eye = x + side * 11;
+                    Box(new Rect(eye - 8, y - 5, 16, 20), Paper, 8);
+                    Box(new Rect(eye - 5 - side * 2, y - 4, 10, 15), Ink, 5);
+                    Box(new Rect(eye - 3 - side * 2, y - 2, 4, 4), Paper, 2);
+                    // Apply rotation in the same reference space as the scaled HUD.
+                    GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(eye, y - 10, 0),
+                        Quaternion.Euler(0, 0, -side * slant), Vector3.one);
+                    Box(new Rect(-10, -3, 20, 6), Ink, 3);
+                    GUI.matrix = matrix;
+                }
+            }
+        }
 
         private void DrawKeyPrompt(float width, float height)
         {
